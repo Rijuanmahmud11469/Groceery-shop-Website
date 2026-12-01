@@ -1,0 +1,25 @@
+# ---- Shop data: NEVER commit (sales, customers, phone numbers, password hashes) ----
+storage/
+*.sqlite
+*.sqlite-journal
+*.db
+*.restoring
+session_epoch
+
+# Remote-access settings contain the owner's email
+ngrok-policy.yml
+
+# OS / editor noise
+.DS_Store
+Thumbs.db
+desktop.ini
+.idea/
+.vscode/
+__pycache__/
+*.log
+
+# Release ZIPs are built from the repo, not stored in it
+*.zip
+
+# Synthetic Phase 7 sample database used by the automated tests (no real shop data)
+!tests/baseline_phase7.sqlite

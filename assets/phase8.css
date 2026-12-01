@@ -1,0 +1,74 @@
+/* Rayan's Grocery — Phase 8 additions. Loaded after style.css. */
+.alert.warning{background:#fff6e6;color:#8a5a12;border:1px solid #f4dfb5}
+.alert.warning a{color:#7a4c0a;margin-left:6px}
+.user-chip{display:flex;align-items:center;gap:8px;padding:3px 8px 3px 3px;border-radius:20px;border:1px solid var(--line)}
+.user-chip b{display:block;font-size:11px;line-height:1.1}.user-chip small{display:block;font-size:9px;color:#8b968d}
+.wrap{white-space:normal!important}
+.block-small{display:block;font-size:9px;color:#929d94;margin-top:3px;font-weight:400}
+.mt{margin-top:22px}
+.steps-list{font-size:11px;color:#56645a;line-height:1.7;padding-left:18px;margin:16px 0 4px}
+.check-row{display:flex!important;grid-template-columns:none!important;align-items:flex-start;gap:8px!important;font-weight:500!important;line-height:1.5}
+.check-row input{width:auto!important;margin-top:2px}
+.inline-form{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.inline-form label{display:flex;align-items:center;gap:7px;font-size:10px;font-weight:700;color:#657269}
+.inline-form input,.inline-form select{border:1px solid #e0e8df;border-radius:7px;padding:7px 8px;font-size:10px;background:#fcfdfb;max-width:170px}
+.inline-form .btn{padding:8px 11px;font-size:10px}
+.link-list{display:grid;gap:4px}.link-list a{padding:11px 10px;border-radius:8px;font-size:12px;font-weight:600;color:#2e7744}.link-list a:hover{background:#f2f7f1}
+.perm-table td:not(:first-child),.perm-table th:not(:first-child){text-align:center}
+.perm-table .yes{color:#2f8750;font-weight:800}.perm-table .no{color:#c3cbc4}
+.inactive-row td{opacity:.55}
+.shortcut-hint{font-size:9px;color:#8b968d;margin:-6px 0 12px}
+kbd{font:700 9px ui-monospace,monospace;border:1px solid #d9e2d8;border-bottom-width:2px;border-radius:4px;padding:1px 4px;background:#fff;color:#4c5a50}
+/* Cash closing */
+.cash-lines>div i{font-style:normal;display:inline-block;width:14px;color:#8b968d;font-weight:800}
+.cash-close-form{margin-top:18px;padding-top:16px;border-top:1px solid var(--line)}
+.variance-preview{padding:11px 13px;border-radius:8px;background:#f4f7f3;font-size:12px;font-weight:700;color:#6b786f}
+.variance-preview.ok{background:#e9f6ea;color:#2f7e47}.variance-preview.over{background:#eaf3fb;color:#2d6e97}.variance-preview.short{background:#fff0ed;color:#b64d3d}
+.page-heading .inline-form input{max-width:none}
+/* Barcode lookup and labels */
+.barcode-result.found{background:#e9f6ea;color:#245f37}.barcode-result.missing{background:#fff0ed;color:#a2402f}
+.label-toolbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:12px}
+.label-toolbar>input{flex:1;min-width:160px;border:1px solid #e5ebe4;border-radius:8px;padding:10px;font-size:11px}
+.label-toolbar select{max-width:320px}
+#printSheet{display:none}
+.shelf-label{width:var(--lw);height:var(--lh);box-sizing:border-box;padding:1.4mm 2mm;overflow:hidden;display:flex;flex-direction:column;justify-content:space-between;
+  font-family:Arial,'Noto Sans Bengali',sans-serif;color:#000;background:#fff;break-inside:avoid;page-break-inside:avoid}
+.sl-name{font-size:7.5pt;font-weight:700;line-height:1.12;max-height:2.3em;overflow:hidden}
+.sl-code svg{display:block;width:100%}
+.sl-code span{display:block;text-align:center;font:6.5pt/1.1 ui-monospace,Consolas,monospace;letter-spacing:.4px;margin-top:.3mm}
+.sl-price{font-size:11pt;font-weight:800;line-height:1}.sl-price small{font-size:6.5pt;font-weight:400}
+.label-page{display:grid;grid-template-columns:repeat(var(--cols),var(--lw));grid-auto-rows:var(--lh);column-gap:var(--gap);row-gap:0;
+  padding:var(--top) var(--side) 0;width:210mm;height:297mm;box-sizing:border-box;break-after:page;page-break-after:always;overflow:hidden}
+.label-sheet.roll .label-page{padding:0;width:var(--lw);height:var(--lh);grid-template-columns:var(--lw)}
+.label-page:last-child{break-after:auto;page-break-after:auto}
+@media print{
+  body.printing-labels{background:#fff!important}
+  body.printing-labels .sidebar,body.printing-labels .topbar,body.printing-labels footer,
+  body.printing-labels .content>*:not(#printSheet){display:none!important}
+  body.printing-labels .main{margin:0!important;padding:0!important}
+  body.printing-labels .content{padding:0!important;margin:0!important;max-width:none!important}
+  body.printing-labels #printSheet{display:block!important}
+  .shelf-label{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+}
+/* Receipt: keep everything black and crisp on thermal printers */
+@media print{.invoice-paper{color:#000!important}.invoice-paper *{color:#000!important;box-shadow:none!important}.invoice-paper .invoice-logo{display:none}
+  .invoice-paper .invoice-meta{flex-wrap:wrap;gap:4px 12px}.invoice-paper .data-table{white-space:normal}}
+.editing-row td{background:#fff8e6!important}
+/* Phase 8.2 administrator edit/delete controls */
+.inline-del{display:inline}
+.link-danger{border:0;background:none;padding:0;color:#b75a4a;font-size:10px;font-weight:700;cursor:pointer}
+.link-danger:hover{text-decoration:underline}
+.row-actions .link-danger{color:#b75a4a}
+details.inline-edit{margin-top:4px}
+details.inline-edit>summary{cursor:pointer;color:#39814d;font-size:10px;font-weight:700;list-style:none;display:inline-block}
+details.inline-edit>summary::-webkit-details-marker{display:none}
+details.inline-edit[open]{background:#f7faf6;border:1px solid #e6ede5;border-radius:8px;padding:8px;margin:6px 0;white-space:normal}
+details.inline-edit[open] .inline-form{margin:6px 0}
+.supplier-mini{flex-wrap:wrap}.supplier-edit{flex-basis:100%}
+.cat-edit-row{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:5px 0;border-bottom:1px solid #edf1ec}
+.manage-cats{margin-top:12px}
+.admin-tools{max-width:760px;margin:0 auto 14px;padding:12px 16px}
+.admin-tools summary{cursor:pointer;font-size:12px;font-weight:700;color:#39814d}
+.admin-tools .form-grid{margin-top:12px}
+.admin-tools .form-end{gap:10px;align-items:center}
+.json-copy{max-width:520px;max-height:260px;overflow:auto;font-size:9px;background:#fff;border:1px solid #e6ede5;padding:8px;border-radius:6px;white-space:pre-wrap}

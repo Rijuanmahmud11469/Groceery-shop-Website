@@ -1,0 +1,7 @@
+Options -Indexes
+# Phase 8: never serve the database, backups, code includes, tests or notes over HTTP (Apache / XAMPP).
+<IfModule mod_alias.c>
+  RedirectMatch 404 (?i)/(storage|includes|tests)(/|$)
+  RedirectMatch 404 (?i)\.(sqlite|db|md|bat|command|log)$
+  RedirectMatch 404 (?i)/router\.php$
+</IfModule>
