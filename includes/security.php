@@ -44,6 +44,9 @@ const PAGE_PERMISSIONS = [
     'settings'  => ['admin'],
     'health'    => ['admin'],
     'deleted'   => ['admin'],
+    'reminders' => ['admin', 'cashier'],
+    'loans'     => ['admin'],
+    'automation'=> ['admin'],
 ];
 
 /** Actions (form submissions and downloads). Anything not listed is refused. */
@@ -103,6 +106,19 @@ const ACTION_PERMISSIONS = [
     'update_category'         => ['admin'],
     'delete_category'         => ['admin'],
     'restore_product'         => ['admin'],
+    // v9: loans, important dates, automation
+    'save_reminder'           => ['admin', 'cashier'],   // editing someone else's reminder: admin only (checked in handler)
+    'reminder_done'           => ['admin', 'cashier'],
+    'delete_reminder'         => ['admin'],
+    'save_loan'               => ['admin'],
+    'record_loan_payment'     => ['admin'],
+    'delete_loan_payment'     => ['admin'],
+    'delete_loan'             => ['admin'],
+    'save_automation'         => ['admin'],
+    'telegram_connect'        => ['admin'],
+    'telegram_test'           => ['admin'],
+    'run_automation_now'      => ['admin'],
+    'new_sheets_secret'       => ['admin'],
 ];
 
 /** Read-only actions that may be triggered by a link (GET). Everything else must be a POST with a CSRF token. */

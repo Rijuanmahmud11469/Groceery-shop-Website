@@ -15,9 +15,9 @@ for (t,) in old.execute("select name from sqlite_master where type='table' and n
         R.check(b_rows[:len(a_rows)] == a_rows if t != 'users' else len(b_rows) == len(a_rows), f'upgrade keeps {t}')
     else:
         R.check(a_rows == b_rows, f'upgrade keeps all rows/values of {t}', f'{len(a_rows)} vs {len(b_rows)}')
-R.check(new.execute('pragma user_version').fetchone()[0] == 10, 'schema version 10')
+R.check(new.execute('pragma user_version').fetchone()[0] == 11, 'schema version 11')
 import glob
-R.check(len(glob.glob(d + '/storage/backups/pre-upgrade-v10-*.sqlite')) == 1, 'pre-upgrade backup created')
+R.check(len(glob.glob(d + '/storage/backups/pre-upgrade-v11-*.sqlite')) == 1, 'pre-upgrade backup created')
 R.check(new.execute("select count(*) from migration_history").fetchone()[0] == 1, 'migration history recorded')
 R.check(new.execute("pragma integrity_check").fetchone()[0] == 'ok', 'integrity ok after upgrade')
 # ---------- 2. Staff accounts from Phase 7 still work; create more ----------
@@ -33,7 +33,7 @@ def parse(name):
         out[k] = ['admin', 'cashier', 'inventory'] if v == 'ALL_ROLES' else re.findall(r"'(\w+)'", v)
     return out
 pages, actions = parse('PAGE_PERMISSIONS'), parse('ACTION_PERMISSIONS')
-R.check(len(pages) == 20 and len(actions) == 51, 'parsed matrix', f'{len(pages)} pages {len(actions)} actions')
+R.check(len(pages) == 23 and len(actions) == 63, 'parsed matrix', f'{len(pages)} pages {len(actions)} actions')
 for role, cl in roles.items():
     for pg, allowed in pages.items():
         r = cl.get('?page=' + pg)

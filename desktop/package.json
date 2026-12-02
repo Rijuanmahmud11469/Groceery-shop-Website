@@ -1,0 +1,64 @@
+{
+  "name": "rayans-grocery-desktop",
+  "productName": "Rayans Grocery",
+  "version": "9.0.0",
+  "description": "Rayan's Grocery — shop management for macOS and Windows. All data stays on this computer.",
+  "author": "Rayan's Grocery",
+  "license": "UNLICENSED",
+  "private": true,
+  "main": "main.js",
+  "scripts": {
+    "copy-app": "node scripts/copy-app.js",
+    "start": "npm run copy-app && electron .",
+    "test": "node test-server.js",
+    "dist:mac": "npm run copy-app && electron-builder --mac dmg --arm64 --publish never",
+    "dist:win": "npm run copy-app && electron-builder --win nsis --x64 --publish never"
+  },
+  "devDependencies": {
+    "electron": "^33.2.1",
+    "electron-builder": "^25.1.8"
+  },
+  "build": {
+    "appId": "com.rayansgrocery.erp",
+    "productName": "Rayans Grocery",
+    "copyright": "Rayan's Grocery",
+    "directories": { "output": "dist", "buildResources": "build" },
+    "files": ["main.js", "server.js", "package.json", "build/icon.png"],
+    "extraResources": [
+      { "from": "php-app", "to": "app-php" },
+      { "from": "runtime", "to": "runtime" }
+    ],
+    "asar": true,
+    "afterPack": "scripts/adhoc-sign.js",
+    "mac": {
+      "target": [{ "target": "dmg", "arch": ["arm64"] }],
+      "category": "public.app-category.business",
+      "identity": null,
+      "hardenedRuntime": false,
+      "gatekeeperAssess": false,
+      "icon": "build/icon.png",
+      "artifactName": "RayansGrocery-${version}-mac-${arch}.${ext}"
+    },
+    "dmg": {
+      "title": "Rayans Grocery ${version}",
+      "contents": [
+        { "x": 140, "y": 190 },
+        { "x": 400, "y": 190, "type": "link", "path": "/Applications" }
+      ]
+    },
+    "win": {
+      "target": [{ "target": "nsis", "arch": ["x64"] }],
+      "icon": "build/icon.png",
+      "artifactName": "RayansGrocery-${version}-windows-setup.${ext}"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "Rayans Grocery",
+      "deleteAppDataOnUninstall": false
+    }
+  }
+}

@@ -1,6 +1,25 @@
-# Rayan's Grocery Management System — Phase 8 (v8.0.0)
+# Rayan's Grocery Management System — v9.0.0
 
 A local-first, bilingual (English/Bangla) grocery shop management application.
+It runs two ways from the same code:
+
+- **Desktop app** (new in v9): a Mac app (DMG, Apple Silicon) and a Windows installer (EXE) with PHP built in.
+  Nothing else to install. All data stays on that computer, in the app's data folder
+  (Mac: `~/Library/Application Support/Rayans Grocery/storage`, Windows: `%APPDATA%\Rayans Grocery\storage`).
+- **Web version**: `start-windows.bat` / `start-mac.command` with PHP installed (as before).
+
+## New in v9
+- **Loans** (money the shop borrowed): instalments, next due date that moves forward on each payment, repayment history, cash loans in the daily cash closing.
+- **Reminders & important dates**: rent, bills, licence renewals, repeating weekly/monthly/yearly; one list of everything due soon.
+- **WhatsApp tap-to-send** for customers who owe us, suppliers we owe, lenders and reminder contacts (opens WhatsApp with the message ready; editable Bangla templates).
+- **Telegram morning alert** to the owner: low stock, expired/expiring stock, loan instalments, important dates, customer and supplier dues.
+- **Daily copy to Google Sheets** through a small Apps Script web app (`docs/google-sheets-sync.gs`, shown with the secret filled in on the Alerts & Google Sheets page).
+- Delete confirmations use an in-page dialog (works in the desktop app).
+
+## Building the desktop apps
+GitHub → **Actions → Build desktop apps → Run workflow**. When it finishes, the DMG and EXE are under **Releases**.
+The workflow downloads PHP (static build for macOS, official build for Windows), tests the server wrapper, then packages with Electron.
+Local development: `cd desktop && npm install && npm start` (uses the PHP on your PATH if `desktop/runtime` is empty).
 
 ## Included in Phase 1 through Phase 5
 - Administrator login/logout

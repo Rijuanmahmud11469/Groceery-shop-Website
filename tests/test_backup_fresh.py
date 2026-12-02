@@ -43,8 +43,8 @@ R.check(db(d).execute("select count(*) from activity_log where event like 'Datab
 r = a2.s.post(base + '/', data={'action': 'restore_backup', 'csrf': a2.csrf('?page=backups')}, files={'backup_file': ('p7.sqlite', open(ROOT + '/tests/baseline_phase7.sqlite', 'rb'))})
 R.check('Backup restored' in r.text, 'Phase 7 backup can be restored', re.findall(r'alert error">([^<]*)', r.text))
 a3 = App(base); r = a3.login('admin', 'ChangeMe123!'); R.check('page=account' in r.url, 'restored Phase 7 data upgraded on next request')
-R.check(db(d).execute('pragma user_version').fetchone()[0] == 10, 'schema upgraded after restoring old backup')
-R.check(len(glob.glob(d + '/storage/backups/pre-upgrade-v10-*.sqlite')) >= 2, 'pre-upgrade copy made again')
+R.check(db(d).execute('pragma user_version').fetchone()[0] == 11, 'schema upgraded after restoring old backup')
+R.check(len(glob.glob(d + '/storage/backups/pre-upgrade-v11-*.sqlite')) >= 2, 'pre-upgrade copy made again')
 R.check(not php_errors(PORT), 'no PHP warnings', php_errors(PORT)[:3]); stop(PORT)
 # ---------- fresh install ----------
 PORT2 = 8086

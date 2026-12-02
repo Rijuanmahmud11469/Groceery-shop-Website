@@ -12,8 +12,8 @@ if os.path.isdir(old_code):
     d, base = start(PORT, db_src='/tmp/schema8.sqlite')
     a = App(base); r = a.login('admin', 'OwnerPass2026!')
     c = db(d)
-    R.check(c.execute('pragma user_version').fetchone()[0] == 10, '8.0 database upgraded to schema 10')
-    R.check(len(glob.glob(d + '/storage/backups/pre-upgrade-v10-*.sqlite')) == 1, 'pre-upgrade backup before 8.1 upgrade')
+    R.check(c.execute('pragma user_version').fetchone()[0] == 11, '8.0 database upgraded to schema 11')
+    R.check(len(glob.glob(d + '/storage/backups/pre-upgrade-v11-*.sqlite')) == 1, 'pre-upgrade backup before 8.1 upgrade')
     R.check(c.execute("select count(*) from expenses where description='rack'").fetchone()[0] == 1, 'existing expenses kept')
 else:
     d, base = start(PORT); a = admin(base); c = db(d)
@@ -23,7 +23,7 @@ cash.post({'action': 'save_expense', 'category': 'Transport', 'description': 'va
 rack = c.execute("select id from expenses order by amount desc limit 1").fetchone()[0]
 van = c.execute("select id from expenses where description='van vara'").fetchone()[0]
 # cashier sees no edit/delete and cannot do it by form
-r = cash.get('?page=expenses'); R.check('>Delete</button>' not in r.text and 'ask an administrator' in r.text, 'cashier has no edit/delete buttons')
+r = cash.get('?page=expenses'); R.check('value="delete_expense"' not in r.text and 'ask an administrator' in r.text, 'cashier has no edit/delete buttons')
 for act in ['update_expense', 'delete_expense']:
     r = cash.post({'action': act, 'expense_id': van, 'reason': 'x', 'category': 'Other', 'description': 'x', 'amount': 1, 'payment_method': 'cash', 'expense_date': today}, allow_redirects=False)
     R.check(r.status_code == 403, f'cashier refused {act}')

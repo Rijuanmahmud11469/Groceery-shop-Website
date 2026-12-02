@@ -1,0 +1,90 @@
+name: Build desktop apps (Mac DMG + Windows EXE)
+
+on:
+  workflow_dispatch:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+jobs:
+  mac:
+    name: macOS (Apple Silicon) DMG
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Get PHP for macOS
+        run: bash desktop/scripts/get-php-macos.sh
+      - name: Test the app server with the bundled PHP
+        working-directory: desktop
+        env:
+          RG_TEST_NETWORK: '1'
+        run: node test-server.js
+      - name: Install Electron
+        working-directory: desktop
+        run: npm install --no-audit --no-fund
+      - name: Build DMG
+        working-directory: desktop
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+        run: npm run dist:mac
+      - uses: actions/upload-artifact@v4
+        with:
+          name: RayansGrocery-mac
+          path: desktop/dist/*.dmg
+          if-no-files-found: error
+
+  windows:
+    name: Windows installer (EXE)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Get PHP for Windows
+        shell: pwsh
+        run: ./desktop/scripts/get-php-windows.ps1
+      - name: Test the app server with the bundled PHP
+        working-directory: desktop
+        env:
+          RG_TEST_NETWORK: '1'
+        run: node test-server.js
+      - name: Install Electron
+        working-directory: desktop
+        run: npm install --no-audit --no-fund
+      - name: Build installer
+        working-directory: desktop
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+        run: npm run dist:win
+      - uses: actions/upload-artifact@v4
+        with:
+          name: RayansGrocery-windows
+          path: desktop/dist/*.exe
+          if-no-files-found: error
+
+  release:
+    name: Publish downloads
+    needs: [mac, windows]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: out
+          merge-multiple: true
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.ref_type == 'tag' && github.ref_name || format('build-{0}', github.run_number) }}
+          name: ${{ github.ref_type == 'tag' && format('Rayans Grocery {0}', github.ref_name) || format('Rayans Grocery desktop build {0}', github.run_number) }}
+          target_commitish: ${{ github.sha }}
+          prerelease: ${{ github.ref_type != 'tag' }}
+          body: |
+            Mac: download the .dmg, open it, drag the app to Applications. First open: System Settings → Privacy & Security → Open Anyway.
+            Windows: download the .exe and run it. If SmartScreen appears: More info → Run anyway.
+            Your shop data is kept in the app's own data folder and is never part of these downloads.
+          files: out/*

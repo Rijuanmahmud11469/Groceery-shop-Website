@@ -114,10 +114,12 @@ function sum_of(PDO $pdo, string $sql, array $params): float {
  *            + cash due collections
  *            + cash refunds received from suppliers (purchase returns)
  *            + other cash in (float, owner investment, bank withdrawal)
+ *            + cash borrowed (loans received in cash)
  *            − cash expenses
  *            − cash paid to suppliers (at purchase and later balance payments)
  *            − cash refunded to customers (sales returns)
  *            − other cash out (owner drawings, bank deposits)
+ *            − loan instalments paid in cash
  */
 function cash_day_summary(PDO $pdo, string $date, float $opening): array {
     $s = [];
@@ -130,9 +132,12 @@ function cash_day_summary(PDO $pdo, string $date, float $opening): array {
     // Phase 6/7 returns did not store the refund split; their full value was treated as refunded.
     $s['sales_refunds'] = sum_of($pdo, "SELECT COALESCE(SUM(COALESCE(refund_amount,total)),0) FROM sales_returns WHERE localdate(created_at)=? AND refund_method='cash'", [$date]);
     $s['other_cash_out'] = sum_of($pdo, "SELECT COALESCE(SUM(amount),0) FROM cash_movements WHERE movement_date=? AND direction='out'", [$date]);
+    // Loans (v9): cash borrowed into the drawer, and cash instalments paid back.
+    $s['loan_in'] = sum_of($pdo, "SELECT COALESCE(SUM(principal),0) FROM loans WHERE received_date=? AND received_method='cash'", [$date]);
+    $s['loan_out'] = sum_of($pdo, "SELECT COALESCE(SUM(amount),0) FROM loan_payments WHERE payment_date=? AND method='cash'", [$date]);
     $s['opening_cash'] = $opening;
-    $s['cash_in'] = $s['cash_sales'] + $s['due_collections'] + $s['supplier_refunds'] + $s['other_cash_in'];
-    $s['cash_out'] = $s['expenses'] + $s['supplier_payments'] + $s['sales_refunds'] + $s['other_cash_out'];
+    $s['cash_in'] = $s['cash_sales'] + $s['due_collections'] + $s['supplier_refunds'] + $s['other_cash_in'] + $s['loan_in'];
+    $s['cash_out'] = $s['expenses'] + $s['supplier_payments'] + $s['sales_refunds'] + $s['other_cash_out'] + $s['loan_out'];
     $s['expected_cash'] = round($opening + $s['cash_in'] - $s['cash_out'], 2);
 
     // Non-cash receipts for information (bKash, Nagad, bank): they never enter the drawer.

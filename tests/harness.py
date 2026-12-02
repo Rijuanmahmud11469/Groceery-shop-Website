@@ -16,7 +16,7 @@ def shift_to_today(path):
             if col in cols: c.execute(f"update {t} set {col}=datetime({col}, '{n:+d} days') where {col} is not null" if col == 'created_at' else f"update {t} set {col}=date({col}, '{n:+d} days') where {col} is not null")
     c.commit(); c.close()
 
-def start(port, db_src=os.path.join(ROOT, 'tests/baseline_phase7.sqlite'), code=ROOT, today=False):
+def start(port, db_src=os.path.join(ROOT, 'tests/baseline_phase7.sqlite'), code=ROOT, today=False, env=None):
     d = f'/tmp/p8_{port}'
     subprocess.run(['pkill', '-f', f'127.0.0.1:{port}'])
     shutil.rmtree(d, ignore_errors=True); shutil.copytree(code, d)
@@ -25,7 +25,7 @@ def start(port, db_src=os.path.join(ROOT, 'tests/baseline_phase7.sqlite'), code=
         shutil.copy(db_src, d + '/storage/rayan_grocery.sqlite')
         if today: shift_to_today(d + '/storage/rayan_grocery.sqlite')
     log = open(f'/tmp/p8_{port}.log', 'w')
-    subprocess.Popen(['php', '-S', f'127.0.0.1:{port}', 'router.php'], cwd=d, stdout=log, stderr=subprocess.STDOUT)
+    subprocess.Popen(['php', '-S', f'127.0.0.1:{port}', 'router.php'], cwd=d, stdout=log, stderr=subprocess.STDOUT, env={**os.environ, **(env or {})})
     for _ in range(50):
         try: socket.create_connection(('127.0.0.1', port), 0.2).close(); break
         except OSError: time.sleep(0.1)

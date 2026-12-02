@@ -72,3 +72,29 @@ details.inline-edit[open] .inline-form{margin:6px 0}
 .admin-tools .form-grid{margin-top:12px}
 .admin-tools .form-end{gap:10px;align-items:center}
 .json-copy{max-width:520px;max-height:260px;overflow:auto;font-size:9px;background:#fff;border:1px solid #e6ede5;padding:8px;border-radius:6px;white-space:pre-wrap}
+
+/* ---------- v9: loans, reminders, automation ---------- */
+.warn-text{color:#b7791f;font-weight:700}
+.mini-head{margin:14px 0 4px;font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:#6b7a6d}
+.steps-list{margin:0 0 12px 18px;padding:0;font-size:12px;line-height:1.7;color:#4b5a4d}
+.steps-list code{background:#f1f5f0;padding:1px 5px;border-radius:4px}
+.code-box{width:100%;box-sizing:border-box;font:11px/1.5 ui-monospace,Menlo,Consolas,monospace;background:#f7faf6;border:1px solid #e6ede5;border-radius:8px;padding:10px;white-space:pre-wrap;max-height:340px;overflow:auto}
+label.check{display:flex;align-items:center;gap:8px;flex-direction:row;font-weight:600}
+label.check input{width:auto;margin:0}
+.attention-panel{margin-top:18px}
+.attention-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
+.attention-item{display:flex;align-items:center;gap:10px;padding:10px 12px;border:1px solid #e6ede5;border-radius:10px;text-decoration:none;color:inherit;opacity:.65}
+.attention-item.has{opacity:1;border-color:#e9c9a8;background:#fffaf4}
+.attention-item .metric-icon{font-weight:800}
+.reason-dialog{border:none;border-radius:14px;padding:22px;max-width:420px;width:92vw;box-shadow:0 20px 60px rgba(0,0,0,.25)}
+.reason-dialog::backdrop{background:rgba(20,30,22,.45)}
+.reason-dialog h3{margin:0 0 6px}
+.reason-dialog p{margin:0 0 12px;color:#4b5a4d;font-size:13px}
+.reason-dialog input{width:100%;box-sizing:border-box;margin-bottom:14px;padding:10px 12px;border:1px solid #d9e3d8;border-radius:8px;font-size:13px;outline:none}
+.reason-dialog input:focus{border-color:#7cb58a;box-shadow:0 0 0 3px #eaf5eb}
+.reason-dialog .form-end{display:flex;gap:8px;flex-direction:row-reverse;justify-content:flex-start}
+.reason-dialog .btn.danger{background:#b75a4a;color:#fff}
+.expense-break-row form.inline-del{display:inline}
+
+.sidebar{overflow-y:auto}
+@media(min-width:761px){.sidebar nav a{padding:9px 13px}.sidebar .brand{padding-bottom:22px}}

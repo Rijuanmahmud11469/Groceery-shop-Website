@@ -1,345 +1,10 @@
 <?php
 declare(strict_types=1);
 define('RG_APP', true);
-
-const APP_NAME = "Rayan's Grocery";
-const APP_VERSION = '8.2.0';
-const SCHEMA_VERSION = 10;            // PRAGMA user_version after all migrations have run
-const APP_TIMEZONE = 'Asia/Dhaka';   // every business date (sales day, cash closing) uses this time zone
-const STORAGE_DIR = __DIR__ . '/storage';
-const DB_FILE = STORAGE_DIR . '/rayan_grocery.sqlite';
-const BACKUP_DIR = STORAGE_DIR . '/backups';
-
-date_default_timezone_set(APP_TIMEZONE);
-require __DIR__ . '/includes/security.php';
-require __DIR__ . '/includes/accounting.php';
-require __DIR__ . '/includes/barcode.php';
-require __DIR__ . '/includes/backup.php';
-require __DIR__ . '/includes/corrections.php';
+require __DIR__ . '/includes/bootstrap.php';
 start_secure_session();
 protect_storage();
 
-function db(): PDO {
-    if (($GLOBALS['RG_PDO'] ?? null) instanceof PDO) return $GLOBALS['RG_PDO'];
-    $options = [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION, PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC];
-    $pdo = method_exists(PDO::class, 'connect') ? PDO::connect('sqlite:' . DB_FILE, null, null, $options) : new PDO('sqlite:' . DB_FILE, null, null, $options);
-    $pdo->exec('PRAGMA foreign_keys = ON');
-    $pdo->exec('PRAGMA journal_mode = DELETE');
-    $pdo->exec('PRAGMA busy_timeout = 5000');
-    $register = method_exists($pdo, 'createFunction') ? 'createFunction' : 'sqliteCreateFunction';
-    $pdo->$register('localdate', 'local_date_of', 1);
-    $GLOBALS['RG_PDO'] = $pdo;
-    $version = (int)$pdo->query('PRAGMA user_version')->fetchColumn();
-    if ($version < SCHEMA_VERSION) migrate($pdo, $version);
-    return $pdo;
-}
-function db_close(): void { $GLOBALS['RG_PDO'] = null; gc_collect_cycles(); }
-
-/**
- * Schema migrations. Runs only when PRAGMA user_version is below SCHEMA_VERSION, i.e. once after an
- * update or after restoring an older backup. An existing database is copied to storage/backups first.
- */
-function migrate(PDO $pdo, int $fromVersion): void {
-    $existing = (int)$pdo->query("SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='users'")->fetchColumn() > 0;
-    if ($existing) {
-        if (!is_dir(BACKUP_DIR)) @mkdir(BACKUP_DIR, 0775, true);
-        $pre = unique_backup_path('pre-upgrade-v' . SCHEMA_VERSION);
-        if (!sqlite_snapshot($pdo, $pre)) throw new RuntimeException('Could not create the pre-upgrade backup in storage/backups. The database was not changed.');
-    }
-    $pdo->beginTransaction();
-    try {
-        $pdo->exec("CREATE TABLE IF NOT EXISTS users (
-            id INTEGER PRIMARY KEY AUTOINCREMENT, username TEXT NOT NULL UNIQUE,
-            password_hash TEXT NOT NULL, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
-        )");
-        $pdo->exec("CREATE TABLE IF NOT EXISTS settings (
-            id INTEGER PRIMARY KEY CHECK (id = 1), shop_name TEXT NOT NULL,
-            tagline TEXT NOT NULL DEFAULT '', owner_name TEXT NOT NULL DEFAULT '',
-            phone TEXT NOT NULL DEFAULT '', address TEXT NOT NULL DEFAULT '',
-            currency TEXT NOT NULL DEFAULT 'BDT', language TEXT NOT NULL DEFAULT 'en',
-            updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
-        )");
-        $pdo->exec("CREATE TABLE IF NOT EXISTS activity_log (
-            id INTEGER PRIMARY KEY AUTOINCREMENT, event TEXT NOT NULL,
-            created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
-        )");
-        // Phase 2: product categories and inventory. CREATE IF NOT EXISTS keeps Phase 1 data intact.
-        $pdo->exec("CREATE TABLE IF NOT EXISTS categories (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            name TEXT NOT NULL COLLATE NOCASE UNIQUE,
-            description TEXT NOT NULL DEFAULT '',
-            created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
-        )");
-        $pdo->exec("CREATE TABLE IF NOT EXISTS products (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            name TEXT NOT NULL,
-            sku TEXT NOT NULL DEFAULT '',
-            barcode TEXT NOT NULL DEFAULT '',
-            category_id INTEGER,
-            unit TEXT NOT NULL DEFAULT 'piece',
-            purchase_price REAL NOT NULL DEFAULT 0,
-            selling_price REAL NOT NULL DEFAULT 0,
-            wholesale_price REAL NOT NULL DEFAULT 0,
-            stock_qty REAL NOT NULL DEFAULT 0,
-            min_stock REAL NOT NULL DEFAULT 0,
-            expiry_date TEXT DEFAULT NULL,
-            notes TEXT NOT NULL DEFAULT '',
-            active INTEGER NOT NULL DEFAULT 1,
-            created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
-            updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
-            FOREIGN KEY(category_id) REFERENCES categories(id) ON DELETE SET NULL
-        )");
-        // Phase 3: point-of-sale, customer records, invoices and sale line items.
-        $pdo->exec("CREATE TABLE IF NOT EXISTS customers (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            name TEXT NOT NULL,
-            phone TEXT NOT NULL DEFAULT '',
-            created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
-        )");
-        $pdo->exec("CREATE TABLE IF NOT EXISTS sales (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            invoice_no TEXT NOT NULL UNIQUE,
-            customer_id INTEGER,
-            customer_name TEXT NOT NULL DEFAULT 'Walk-in Customer',
-            customer_phone TEXT NOT NULL DEFAULT '',
-            subtotal REAL NOT NULL DEFAULT 0,
-            discount REAL NOT NULL DEFAULT 0,
-            total REAL NOT NULL DEFAULT 0,
-            paid REAL NOT NULL DEFAULT 0,
-            due REAL NOT NULL DEFAULT 0,
-            payment_method TEXT NOT NULL DEFAULT 'cash',
-            note TEXT NOT NULL DEFAULT '',
-            created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
-            FOREIGN KEY(customer_id) REFERENCES customers(id) ON DELETE SET NULL
-        )");
-        $pdo->exec("CREATE TABLE IF NOT EXISTS sale_items (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            sale_id INTEGER NOT NULL,
-            product_id INTEGER,
-            product_name TEXT NOT NULL,
-            unit TEXT NOT NULL,
-            quantity REAL NOT NULL,
-            unit_price REAL NOT NULL,
-            unit_cost REAL NOT NULL DEFAULT 0,
-            line_total REAL NOT NULL,
-            FOREIGN KEY(sale_id) REFERENCES sales(id) ON DELETE CASCADE,
-            FOREIGN KEY(product_id) REFERENCES products(id) ON DELETE SET NULL
-        )");
-        // Phase 4: suppliers, purchase invoices, line items and supplier payments.
-        $pdo->exec("CREATE TABLE IF NOT EXISTS suppliers (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            name TEXT NOT NULL,
-            phone TEXT NOT NULL DEFAULT '',
-            address TEXT NOT NULL DEFAULT '',
-            notes TEXT NOT NULL DEFAULT '',
-            created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
-        )");
-        $pdo->exec("CREATE TABLE IF NOT EXISTS purchases (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            purchase_no TEXT NOT NULL UNIQUE,
-            supplier_id INTEGER,
-            supplier_name TEXT NOT NULL,
-            subtotal REAL NOT NULL DEFAULT 0,
-            paid REAL NOT NULL DEFAULT 0,
-            due REAL NOT NULL DEFAULT 0,
-            payment_method TEXT NOT NULL DEFAULT 'cash',
-            note TEXT NOT NULL DEFAULT '',
-            created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
-            FOREIGN KEY(supplier_id) REFERENCES suppliers(id) ON DELETE SET NULL
-        )");
-        $pdo->exec("CREATE TABLE IF NOT EXISTS purchase_items (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            purchase_id INTEGER NOT NULL,
-            product_id INTEGER,
-            product_name TEXT NOT NULL,
-            unit TEXT NOT NULL,
-            quantity REAL NOT NULL,
-            unit_cost REAL NOT NULL,
-            line_total REAL NOT NULL,
-            FOREIGN KEY(purchase_id) REFERENCES purchases(id) ON DELETE CASCADE,
-            FOREIGN KEY(product_id) REFERENCES products(id) ON DELETE SET NULL
-        )");
-        $pdo->exec("CREATE TABLE IF NOT EXISTS supplier_payments (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            supplier_id INTEGER NOT NULL,
-            purchase_id INTEGER,
-            amount REAL NOT NULL,
-            payment_method TEXT NOT NULL DEFAULT 'cash',
-            note TEXT NOT NULL DEFAULT '',
-            created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
-            FOREIGN KEY(supplier_id) REFERENCES suppliers(id) ON DELETE CASCADE,
-            FOREIGN KEY(purchase_id) REFERENCES purchases(id) ON DELETE SET NULL
-        )");
-        // Phase 5: customer receipts and operating expenses.
-        // Preserve original checkout receipts separately from later customer due collections.
-        $salesColumns = $pdo->query("PRAGMA table_info(sales)")->fetchAll();
-        $hasInitialPaid = false;
-        foreach ($salesColumns as $column) if ($column['name'] === 'initial_paid') $hasInitialPaid = true;
-        if (!$hasInitialPaid) {
-            $pdo->exec("ALTER TABLE sales ADD COLUMN initial_paid REAL DEFAULT NULL");
-            $pdo->exec("UPDATE sales SET initial_paid=paid WHERE initial_paid IS NULL");
-        }
-        $pdo->exec("CREATE TABLE IF NOT EXISTS customer_receipts (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            customer_id INTEGER,
-            customer_name TEXT NOT NULL,
-            customer_phone TEXT NOT NULL DEFAULT '',
-            amount REAL NOT NULL,
-            payment_method TEXT NOT NULL DEFAULT 'cash',
-            note TEXT NOT NULL DEFAULT '',
-            created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
-            FOREIGN KEY(customer_id) REFERENCES customers(id) ON DELETE SET NULL
-        )");
-        // Phase 6: batch inventory, movements, returns and backup history.
-        $pdo->exec("CREATE TABLE IF NOT EXISTS product_batches (
-          id INTEGER PRIMARY KEY AUTOINCREMENT, product_id INTEGER NOT NULL, batch_code TEXT NOT NULL DEFAULT '',
-          source_type TEXT NOT NULL DEFAULT 'opening', source_id INTEGER, quantity_in REAL NOT NULL,
-          quantity_remaining REAL NOT NULL, unit_cost REAL NOT NULL DEFAULT 0, expiry_date TEXT,
-          created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
-          FOREIGN KEY(product_id) REFERENCES products(id) ON DELETE CASCADE
-        )");
-        $pdo->exec("CREATE TABLE IF NOT EXISTS stock_movements (
-          id INTEGER PRIMARY KEY AUTOINCREMENT, product_id INTEGER NOT NULL, movement_type TEXT NOT NULL,
-          quantity REAL NOT NULL, unit_cost REAL NOT NULL DEFAULT 0, reference_type TEXT NOT NULL DEFAULT '',
-          reference_id INTEGER, note TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
-          FOREIGN KEY(product_id) REFERENCES products(id) ON DELETE CASCADE
-        )");
-        $pdo->exec("CREATE TABLE IF NOT EXISTS purchase_returns (
-          id INTEGER PRIMARY KEY AUTOINCREMENT, return_no TEXT NOT NULL UNIQUE, purchase_id INTEGER NOT NULL,
-          supplier_id INTEGER, total REAL NOT NULL, note TEXT NOT NULL DEFAULT '',
-          created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
-          FOREIGN KEY(purchase_id) REFERENCES purchases(id), FOREIGN KEY(supplier_id) REFERENCES suppliers(id) ON DELETE SET NULL
-        )");
-        $pdo->exec("CREATE TABLE IF NOT EXISTS purchase_return_items (
-          id INTEGER PRIMARY KEY AUTOINCREMENT, return_id INTEGER NOT NULL, purchase_item_id INTEGER NOT NULL,
-          product_id INTEGER, quantity REAL NOT NULL, unit_cost REAL NOT NULL, line_total REAL NOT NULL,
-          FOREIGN KEY(return_id) REFERENCES purchase_returns(id) ON DELETE CASCADE,
-          FOREIGN KEY(purchase_item_id) REFERENCES purchase_items(id), FOREIGN KEY(product_id) REFERENCES products(id) ON DELETE SET NULL
-        )");
-        $pdo->exec("CREATE TABLE IF NOT EXISTS sales_returns (
-          id INTEGER PRIMARY KEY AUTOINCREMENT, return_no TEXT NOT NULL UNIQUE, sale_id INTEGER NOT NULL,
-          total REAL NOT NULL, refund_method TEXT NOT NULL DEFAULT 'cash', note TEXT NOT NULL DEFAULT '',
-          created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, FOREIGN KEY(sale_id) REFERENCES sales(id)
-        )");
-        $pdo->exec("CREATE TABLE IF NOT EXISTS sales_return_items (
-          id INTEGER PRIMARY KEY AUTOINCREMENT, return_id INTEGER NOT NULL, sale_item_id INTEGER NOT NULL,
-          product_id INTEGER, quantity REAL NOT NULL, unit_price REAL NOT NULL, line_total REAL NOT NULL,
-          FOREIGN KEY(return_id) REFERENCES sales_returns(id) ON DELETE CASCADE,
-          FOREIGN KEY(sale_item_id) REFERENCES sale_items(id), FOREIGN KEY(product_id) REFERENCES products(id) ON DELETE SET NULL
-        )");
-        $pdo->exec("CREATE TABLE IF NOT EXISTS backup_log (
-          id INTEGER PRIMARY KEY AUTOINCREMENT, filename TEXT NOT NULL, backup_type TEXT NOT NULL DEFAULT 'manual',
-          created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
-        )");
-        // Phase 7: staff roles, daily cash closing and configurable pricing targets.
-        $pdo->exec("CREATE TABLE IF NOT EXISTS cash_closings (
-          id INTEGER PRIMARY KEY AUTOINCREMENT, closing_date TEXT NOT NULL UNIQUE,
-          opening_cash REAL NOT NULL DEFAULT 0, cash_sales REAL NOT NULL DEFAULT 0,
-          due_collections REAL NOT NULL DEFAULT 0, expenses REAL NOT NULL DEFAULT 0,
-          supplier_payments REAL NOT NULL DEFAULT 0, expected_cash REAL NOT NULL DEFAULT 0,
-          counted_cash REAL NOT NULL DEFAULT 0, variance REAL NOT NULL DEFAULT 0,
-          note TEXT NOT NULL DEFAULT '', closed_by INTEGER, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
-        )");
-        $pdo->exec("CREATE TABLE IF NOT EXISTS expenses (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            category TEXT NOT NULL,
-            description TEXT NOT NULL,
-            amount REAL NOT NULL,
-            payment_method TEXT NOT NULL DEFAULT 'cash',
-            note TEXT NOT NULL DEFAULT '',
-            expense_date TEXT NOT NULL,
-            created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
-        )");
-        $userCols = $pdo->query("PRAGMA table_info(users)")->fetchAll();
-        if (!in_array('role', array_column($userCols,'name'), true)) $pdo->exec("ALTER TABLE users ADD COLUMN role TEXT NOT NULL DEFAULT 'admin'");
-    // ---- Phase 8: acting user, audit trail, staff controls, cash management, printing ----
-    $columns = fn(string $table): array => array_column($pdo->query("PRAGMA table_info($table)")->fetchAll(), 'name');
-    $add = function (string $table, string $column, string $definition) use ($pdo, $columns): void {
-        if (!in_array($column, $columns($table), true)) $pdo->exec("ALTER TABLE $table ADD COLUMN $column $definition");
-    };
-    $add('users', 'active', 'INTEGER NOT NULL DEFAULT 1');
-    $add('users', 'must_change_password', 'INTEGER NOT NULL DEFAULT 0');
-    $add('users', 'last_login_at', 'TEXT');
-    $add('users', 'password_changed_at', 'TEXT');
-    $add('activity_log', 'user_id', 'INTEGER');
-    $add('activity_log', 'username', "TEXT NOT NULL DEFAULT ''");
-    foreach (['sales', 'purchases', 'supplier_payments', 'customer_receipts', 'expenses', 'stock_movements', 'sales_returns', 'purchase_returns', 'product_batches'] as $table) $add($table, 'user_id', 'INTEGER');
-    $add('sales_returns', 'due_credit', 'REAL');
-    $add('sales_returns', 'refund_amount', 'REAL');
-    $add('purchase_returns', 'due_credit', 'REAL');
-    $add('purchase_returns', 'refund_amount', 'REAL');
-    $add('purchase_returns', 'refund_method', "TEXT NOT NULL DEFAULT 'supplier_credit'");
-    foreach (['sales_refunds', 'supplier_refunds', 'other_cash_in', 'other_cash_out'] as $column) $add('cash_closings', $column, 'REAL NOT NULL DEFAULT 0');
-    $add('settings', 'receipt_width', "TEXT NOT NULL DEFAULT '80'");
-    $add('settings', 'receipt_margin_mm', 'REAL NOT NULL DEFAULT 3');
-    $add('settings', 'receipt_font_pt', 'REAL NOT NULL DEFAULT 9');
-    $add('settings', 'label_size', "TEXT NOT NULL DEFAULT 'a4-3x8'");
-    $pdo->exec("CREATE TABLE IF NOT EXISTS login_attempts (
-      id INTEGER PRIMARY KEY AUTOINCREMENT, username TEXT NOT NULL, success INTEGER NOT NULL DEFAULT 0,
-      created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)");
-    $pdo->exec("CREATE TABLE IF NOT EXISTS cash_movements (
-      id INTEGER PRIMARY KEY AUTOINCREMENT, movement_date TEXT NOT NULL, movement_type TEXT NOT NULL,
-      direction TEXT NOT NULL CHECK(direction IN ('in','out')), amount REAL NOT NULL CHECK(amount>0),
-      reason TEXT NOT NULL, user_id INTEGER, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)");
-    // Schema 9: deleted expenses are archived here (never silently lost).
-    $pdo->exec("CREATE TABLE IF NOT EXISTS deleted_expenses (
-      id INTEGER PRIMARY KEY AUTOINCREMENT, original_id INTEGER NOT NULL, category TEXT NOT NULL, description TEXT NOT NULL,
-      amount REAL NOT NULL, payment_method TEXT NOT NULL, note TEXT NOT NULL DEFAULT '', expense_date TEXT NOT NULL,
-      original_created_at TEXT, original_user_id INTEGER, deleted_by INTEGER, reason TEXT NOT NULL,
-      deleted_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)");
-    // Schema 10: archive of every record an administrator deletes (with the reason), and which invoice a collection paid.
-    $pdo->exec("CREATE TABLE IF NOT EXISTS deleted_records (
-      id INTEGER PRIMARY KEY AUTOINCREMENT, record_type TEXT NOT NULL, record_ref TEXT NOT NULL DEFAULT '', summary TEXT NOT NULL DEFAULT '',
-      data_json TEXT NOT NULL, reason TEXT NOT NULL, deleted_by INTEGER, deleted_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)");
-    $add('customer_receipts', 'sale_id', 'INTEGER');
-    $add('sale_items', 'batched_qty', 'REAL');   // how much of the line came out of tracked batches (exact undo)
-    $pdo->exec("CREATE TABLE IF NOT EXISTS migration_history (
-      id INTEGER PRIMARY KEY AUTOINCREMENT, version INTEGER NOT NULL, app_version TEXT NOT NULL,
-      description TEXT NOT NULL, applied_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)");
-    foreach ([
-        'CREATE INDEX IF NOT EXISTS idx_sales_created ON sales(created_at)',
-        'CREATE INDEX IF NOT EXISTS idx_sale_items_sale ON sale_items(sale_id)',
-        'CREATE INDEX IF NOT EXISTS idx_receipts_created ON customer_receipts(created_at)',
-        'CREATE INDEX IF NOT EXISTS idx_supplier_payments_created ON supplier_payments(created_at)',
-        'CREATE INDEX IF NOT EXISTS idx_movements_product ON stock_movements(product_id)',
-        'CREATE INDEX IF NOT EXISTS idx_batches_product ON product_batches(product_id)',
-        'CREATE INDEX IF NOT EXISTS idx_products_barcode ON products(barcode)',
-        'CREATE INDEX IF NOT EXISTS idx_login_attempts ON login_attempts(username, created_at)',
-        'CREATE INDEX IF NOT EXISTS idx_sales_return_items_item ON sales_return_items(sale_item_id)',
-    ] as $sql) $pdo->exec($sql);
-    // Sale lines net of customer returns: used for cost of goods sold and product analytics.
-    $pdo->exec('DROP VIEW IF EXISTS v_sale_lines');
-    $pdo->exec('CREATE VIEW v_sale_lines AS SELECT si.*, si.quantity - COALESCE((SELECT SUM(r.quantity) FROM sales_return_items r WHERE r.sale_item_id=si.id),0) AS net_qty FROM sale_items si');
-    // The shop must always have one active administrator.
-    if ((int)$pdo->query('SELECT COUNT(*) FROM users')->fetchColumn() > 0
-        && (int)$pdo->query("SELECT COUNT(*) FROM users WHERE role='admin' AND active=1")->fetchColumn() === 0) {
-        $pdo->exec("UPDATE users SET role='admin', active=1 WHERE id=(SELECT MIN(id) FROM users)");
-    }
-        $defaultCategories = [
-            'Rice, Lentils & Grains','Oil & Ghee','Spices','Biscuits & Snacks',
-            'Beverages','Dairy & Eggs','Personal Care','Household Cleaning',
-            'Frozen Foods','Baby Products','Bakery','Canned & Packaged Foods',
-            'Fresh Produce','Other'
-        ];
-        $catInsert = $pdo->prepare('INSERT OR IGNORE INTO categories(name) VALUES(?)');
-        foreach ($defaultCategories as $categoryName) $catInsert->execute([$categoryName]);
-        if ((int)$pdo->query('SELECT COUNT(*) FROM users')->fetchColumn() === 0) {
-            $stmt = $pdo->prepare("INSERT INTO users(username,password_hash,role,must_change_password) VALUES(?,?,'admin',1)");
-            $stmt->execute(['admin', password_hash(DEFAULT_ADMIN_PASSWORD, PASSWORD_DEFAULT)]);
-        }
-        if ((int)$pdo->query('SELECT COUNT(*) FROM settings')->fetchColumn() === 0) {
-            $stmt = $pdo->prepare('INSERT INTO settings(id,shop_name,tagline,owner_name,currency,language) VALUES(1,?,?,?,?,?)');
-            $stmt->execute(["Rayan's Grocery", 'সাধ্যের মাঝেই সেরা বাজার', '', 'BDT', 'en']);
-        }
-        $pdo->commit();
-    } catch (Throwable $e) {
-        if ($pdo->inTransaction()) $pdo->rollBack();
-        throw $e;
-    }
-    $pdo->exec('PRAGMA user_version = ' . SCHEMA_VERSION);
-    $pdo->prepare('INSERT INTO migration_history(version,app_version,description) VALUES(?,?,?)')
-        ->execute([SCHEMA_VERSION, APP_VERSION, $existing ? 'Upgraded from schema ' . $fromVersion . ' (pre-upgrade backup saved)' : 'New database created']);
-}
 function h($v): string { return htmlspecialchars((string)$v, ENT_QUOTES, 'UTF-8'); }
 function csrf(): string {
     if (empty($_SESSION['csrf'])) $_SESSION['csrf'] = bin2hex(random_bytes(32));
@@ -350,7 +15,6 @@ function verify_csrf(): void {
         http_response_code(419); exit('Session expired. Please go back and try again.');
     }
 }
-function setting(): array { return db()->query('SELECT * FROM settings WHERE id=1')->fetch(); }
 function go(string $page = 'dashboard', array $params = []): never { header('Location: ?' . http_build_query(['page' => $page] + $params)); exit; }
 
 try {
@@ -1004,13 +668,13 @@ if ($action === 'save_cash_close') {
     if ($previous && !is_admin()) flash_go('cashbook', 'This day is already closed. Only an administrator can re-close it.', true, ['date' => $date]);
     $s = cash_day_summary($pdo, $date, $opening);
     $variance = round($counted - $s['expected_cash'], 2);
-    $pdo->prepare('INSERT INTO cash_closings(closing_date,opening_cash,cash_sales,due_collections,expenses,supplier_payments,sales_refunds,supplier_refunds,other_cash_in,other_cash_out,expected_cash,counted_cash,variance,note,closed_by)
-        VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(closing_date) DO UPDATE SET opening_cash=excluded.opening_cash,cash_sales=excluded.cash_sales,
+    $pdo->prepare('INSERT INTO cash_closings(closing_date,opening_cash,cash_sales,due_collections,expenses,supplier_payments,sales_refunds,supplier_refunds,other_cash_in,other_cash_out,expected_cash,counted_cash,variance,note,closed_by,loan_in,loan_out)
+        VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(closing_date) DO UPDATE SET opening_cash=excluded.opening_cash,cash_sales=excluded.cash_sales,loan_in=excluded.loan_in,loan_out=excluded.loan_out,
         due_collections=excluded.due_collections,expenses=excluded.expenses,supplier_payments=excluded.supplier_payments,sales_refunds=excluded.sales_refunds,
         supplier_refunds=excluded.supplier_refunds,other_cash_in=excluded.other_cash_in,other_cash_out=excluded.other_cash_out,expected_cash=excluded.expected_cash,
         counted_cash=excluded.counted_cash,variance=excluded.variance,note=excluded.note,closed_by=excluded.closed_by,created_at=CURRENT_TIMESTAMP')
         ->execute([$date, $opening, $s['cash_sales'], $s['due_collections'], $s['expenses'], $s['supplier_payments'], $s['sales_refunds'], $s['supplier_refunds'],
-                   $s['other_cash_in'], $s['other_cash_out'], $s['expected_cash'], $counted, $variance, trim((string)($_POST['note'] ?? '')), current_user_id()]);
+                   $s['other_cash_in'], $s['other_cash_out'], $s['expected_cash'], $counted, $variance, trim((string)($_POST['note'] ?? '')), current_user_id(), $s['loan_in'], $s['loan_out']]);
     log_event(($previous ? 'Cash day re-closed' : 'Cash day closed') . ' for ' . $date . ': expected ' . money($s['expected_cash']) . ', counted ' . money($counted) . ', variance ' . money($variance)
         . ($previous ? ' (previously counted ' . money((float)$previous['counted_cash']) . ', variance ' . money((float)$previous['variance']) . ')' : ''));
     flash_go('cashbook', 'Daily cash closing saved. ' . ($variance == 0.0 ? 'Cash matches exactly.' : ($variance > 0 ? 'Drawer is OVER by ' . money($variance) . '.' : 'Drawer is SHORT by ' . money(-$variance) . '.')), false, ['date' => $date]);
@@ -1065,6 +729,7 @@ if ($action === 'export_report') {
 
 // ---------- Edit / delete corrections (administrator, see includes/corrections.php) ----------
 if ($action !== '') handle_corrections($pdo, $action);
+if ($action !== '') handle_planner_actions($pdo, $action);
 
 // ---------- Data corrections (administrator) ----------
 if ($action === 'fix_sale_balance') {
@@ -1091,6 +756,10 @@ if (empty($_SESSION['user_id'])) {
         $_SESSION['flash_error'] = 'Your role (' . (ROLE_LABELS[current_role()] ?? '') . ') cannot open that page.';
         go('dashboard');
     }
+}
+// Web version (no desktop scheduler): run any automation that is due when the dashboard is opened.
+if (!IS_DESKTOP && $page === 'dashboard' && !empty($_SESSION['user_id']) && $_SERVER['REQUEST_METHOD'] === 'GET') {
+    try { run_automation($pdo); } catch (Throwable $e) { automation_log_add('scheduler', 'error', 'Automation check failed: ' . $e->getMessage()); }
 }
 $settings = setting();
 $flash = $_SESSION['flash'] ?? ''; unset($_SESSION['flash']);
@@ -1127,8 +796,8 @@ if (!empty($_SESSION['user_id']) && is_admin()) {
 $navItems = [
     ['dashboard', '▦', $t('dashboard')], ['sales', '↗', $t('sales')], ['customers', '♙', $t('customers')], ['cashbook', '⇄', 'Daily cash closing'],
     ['products', '▣', $t('products')], ['inventory', '▣', 'Advanced inventory'], ['purchases', '↙', $t('purchases') . ' & ' . $t('suppliers')],
-    ['returns', '↩', 'Returns'], ['expenses', '৳', $t('expenses')], ['barcode', '▤', 'Barcode & labels'], ['pricing', '৳', 'Pricing advisor'],
-    ['reports', '▥', $t('reports')], ['analytics', '◫', 'Analytics'], ['staff', '♙', 'Staff & activity'], ['backups', '▤', 'Backup & recovery'], ['deleted', '⌫', 'Deleted records'], ['health', '✚', 'System health'],
+    ['returns', '↩', 'Returns'], ['expenses', '৳', $t('expenses')], ['reminders', '◷', 'Reminders'], ['loans', '৳', 'Loans'], ['barcode', '▤', 'Barcode & labels'], ['pricing', '৳', 'Pricing advisor'],
+    ['reports', '▥', $t('reports')], ['analytics', '◫', 'Analytics'], ['staff', '♙', 'Staff & activity'], ['backups', '▤', 'Backup & recovery'], ['automation', '✈', 'Alerts & Google Sheets'], ['deleted', '⌫', 'Deleted records'], ['health', '✚', 'System health'],
 ];
 ?>
 <!doctype html>
@@ -1171,7 +840,7 @@ $navItems = [
   </nav>
   <div class="sidebar-bottom"><?php if (can_page('settings')): ?><a class="<?= $page==='settings'?'active':'' ?>" href="?page=settings"><span>⚙</span><?= h($t('settings')) ?></a><?php endif; ?><a class="<?= $page==='account'?'active':'' ?>" href="?page=account"><span>⌑</span>My account</a>
   <form method="post"><input type="hidden" name="csrf" value="<?= h(csrf()) ?>"><input type="hidden" name="action" value="logout"><button class="logout"><span>↪</span><?= h($t('logout')) ?></button></form></div>
-  <div class="sidebar-version">RAYAN'S GROCERY <span>PHASE 8 · v<?= APP_VERSION ?> · LOCAL</span></div>
+  <div class="sidebar-version">RAYAN'S GROCERY <span>v<?= APP_VERSION ?> · LOCAL</span></div>
 </aside>
 <main class="main">
 <header class="topbar"><div><div class="crumb">RAYAN'S GROCERY <span>/</span> <?= h(strtoupper($page)) ?></div><div class="top-sub"><?= h($t('local')) ?></div></div><div class="top-actions"><span class="status-dot"></span><span class="status-text"><?= h($t('online')) ?></span><a class="lang-pill" href="?page=<?= h($page) ?>&lang=<?= $lang==='en'?'bn':'en' ?>"><?= $lang==='en'?'বাংলা':'English' ?></a><a class="user-chip" href="?page=account" title="My account"><span class="avatar"><?= h(mb_strtoupper(mb_substr(current_username(), 0, 1))) ?></span><span><b><?= h(current_username()) ?></b><small><?= h(ROLE_LABELS[current_role()] ?? '') ?></small></span></a></div></header>
@@ -1219,7 +888,7 @@ $navItems = [
   <section class="panel inventory-table-panel sales-history"><div class="panel-head"><div><h3>Expense history</h3><p>Latest 100 expense entries<?= $canManageExpenses ? ' · an administrator can edit or delete an entry; every change is logged' : ' · ask an administrator to correct a wrong entry' ?></p></div></div>
     <div class="table-scroll"><table class="data-table"><thead><tr><th>DATE</th><th>CATEGORY</th><th>DESCRIPTION</th><th>AMOUNT</th><th>PAID WITH</th><th>NOTE</th><th>BY</th><?php if ($canManageExpenses): ?><th></th><?php endif; ?></tr></thead><tbody>
     <?php if (!$expenseRows): ?><tr><td colspan="8" class="no-results">No expenses recorded yet.</td></tr><?php else: foreach ($expenseRows as $e): ?><tr class="<?= $editExpense && (int)$editExpense['id'] === (int)$e['id'] ? 'editing-row' : '' ?>"><td><?= h($e['expense_date']) ?></td><td><?= h($e['category']) ?></td><td><b><?= h($e['description']) ?></b></td><td>৳<?= number_format((float)$e['amount'],2) ?></td><td><?= h(EXPENSE_METHODS[$e['payment_method']] ?? strtoupper($e['payment_method'])) ?></td><td><?= h($e['note']) ?></td><td><?= h($e['username'] ?? '—') ?></td>
-      <?php if ($canManageExpenses): ?><td><div class="row-actions"><a href="?page=expenses&edit=<?= (int)$e['id'] ?>#expense-form">Edit</a><form method="post" onsubmit="const r=prompt('Why are you deleting &quot;<?= h(addslashes($e['description'])) ?>&quot; (৳<?= number_format((float)$e['amount'],2) ?>)?'); if(!r||!r.trim()) return false; this.reason.value=r.trim(); return true;"><input type="hidden" name="csrf" value="<?= h(csrf()) ?>"><input type="hidden" name="action" value="delete_expense"><input type="hidden" name="expense_id" value="<?= (int)$e['id'] ?>"><input type="hidden" name="reason" value=""><button>Delete</button></form></div></td><?php endif; ?></tr><?php endforeach; endif; ?>
+      <?php if ($canManageExpenses): ?><td><div class="row-actions"><a href="?page=expenses&edit=<?= (int)$e['id'] ?>#expense-form">Edit</a><form method="post" class="js-reason" data-prompt="Why are you deleting &quot;<?= h($e['description']) ?>&quot; (৳<?= number_format((float)$e['amount'],2) ?>)?"><input type="hidden" name="csrf" value="<?= h(csrf()) ?>"><input type="hidden" name="action" value="delete_expense"><input type="hidden" name="expense_id" value="<?= (int)$e['id'] ?>"><input type="hidden" name="reason" value=""><button>Delete</button></form></div></td><?php endif; ?></tr><?php endforeach; endif; ?>
     </tbody></table></div></section>
   <?php if ($deletedRows): ?><section class="panel inventory-table-panel"><div class="panel-head"><div><h3>Deleted expenses</h3><p>Latest 20 deletions, kept for the record. They no longer count in reports or cash closing.</p></div></div><div class="table-scroll"><table class="data-table"><thead><tr><th>DELETED</th><th>BY</th><th>REASON</th><th>EXPENSE DATE</th><th>DESCRIPTION</th><th>AMOUNT</th><th>PAID WITH</th></tr></thead><tbody>
   <?php foreach ($deletedRows as $d): ?><tr><td><?= h(fmt_dt($d['deleted_at'])) ?></td><td><?= h($d['username'] ?? '—') ?></td><td class="wrap"><?= h($d['reason']) ?></td><td><?= h($d['expense_date']) ?></td><td><?= h($d['description']) ?></td><td>৳<?= number_format((float)$d['amount'],2) ?></td><td><?= h(EXPENSE_METHODS[$d['payment_method']] ?? $d['payment_method']) ?></td></tr><?php endforeach; ?></tbody></table></div></section><?php endif; ?>
@@ -1488,9 +1157,9 @@ $typeOf = fn(string $f): string => match (true) {
     $history = $pdo->query('SELECT c.*,u.username FROM cash_closings c LEFT JOIN users u ON u.id=c.closed_by ORDER BY closing_date DESC LIMIT 45')->fetchAll();
     $canClose = !$closing || is_admin();
     $lines = [['Opening cash in drawer', $live['opening_cash'], ''], ['Cash sales (paid at checkout)', $live['cash_sales'], '+'], ['Cash due collections', $live['due_collections'], '+'],
-              ['Cash refunds from suppliers', $live['supplier_refunds'], '+'], ['Other cash in (float, owner, bank)', $live['other_cash_in'], '+'],
+              ['Cash refunds from suppliers', $live['supplier_refunds'], '+'], ['Other cash in (float, owner, bank)', $live['other_cash_in'], '+'], ['Loan received in cash', $live['loan_in'], '+'],
               ['Cash expenses', $live['expenses'], '−'], ['Cash paid to suppliers', $live['supplier_payments'], '−'], ['Cash refunds to customers', $live['sales_refunds'], '−'],
-              ['Other cash out (drawings, bank deposit, float)', $live['other_cash_out'], '−']];
+              ['Other cash out (drawings, bank deposit, float)', $live['other_cash_out'], '−'], ['Loan instalments paid in cash', $live['loan_out'], '−']];
   ?>
   <div class="page-heading"><div><div class="eyebrow">END OF DAY CONTROL · PHASE 8</div><h1>Daily Cash Closing</h1><p>Reconcile the cash the records say should be in the drawer with the cash actually counted.</p></div>
     <form method="get" class="inline-form no-print"><input type="hidden" name="page" value="cashbook"><label>Business day <input type="date" name="date" value="<?= h($cbDate) ?>" max="<?= date('Y-m-d') ?>" onchange="this.form.submit()"></label></form></div>
@@ -1524,8 +1193,8 @@ $typeOf = fn(string $f): string => match (true) {
       <?php foreach ($byCashier as $c): ?><div class="expense-break-row"><span><b><?= h($c['who']) ?></b> · <?= (int)$c['invoices'] ?> invoice(s)<small class="block-small">cash <?= money((float)$c['cash']) ?> · non-cash <?= money((float)$c['noncash']) ?> · due <?= money((float)$c['due']) ?></small></span><b><?= money((float)$c['total']) ?></b></div><?php endforeach; ?>
     </section>
   </div>
-  <section class="panel inventory-table-panel"><div class="panel-head"><div><h3>Closing history</h3><p>Daily reconciliation records. Over/short is counted minus expected.</p></div></div><div class="table-scroll"><table class="data-table"><thead><tr><th>DATE</th><th>OPENING</th><th>CASH SALES</th><th>DUE COLL.</th><th>OTHER IN</th><th>EXPENSES</th><th>SUPPLIERS</th><th>REFUNDS</th><th>OTHER OUT</th><th>EXPECTED</th><th>COUNTED</th><th>OVER / SHORT</th><th>CLOSED BY</th></tr></thead><tbody>
-  <?php foreach ($history as $r): $v = (float)$r['variance']; ?><tr><td><a class="row-actions-link" href="?page=cashbook&date=<?= h($r['closing_date']) ?>"><?= h($r['closing_date']) ?></a></td><td><?= money((float)$r['opening_cash']) ?></td><td><?= money((float)$r['cash_sales']) ?></td><td><?= money((float)$r['due_collections']) ?></td><td><?= money((float)$r['other_cash_in'] + (float)$r['supplier_refunds']) ?></td><td><?= money((float)$r['expenses']) ?></td><td><?= money((float)$r['supplier_payments']) ?></td><td><?= money((float)$r['sales_refunds']) ?></td><td><?= money((float)$r['other_cash_out']) ?></td><td><?= money((float)$r['expected_cash']) ?></td><td><?= money((float)$r['counted_cash']) ?></td><td><b class="<?= $v < 0 ? 'due-text' : 'paid-text' ?>"><?= $v < 0 ? 'Short ' . money(-$v) : ($v > 0 ? 'Over ' . money($v) : 'Exact') ?></b></td><td><?= h($r['username'] ?? '—') ?></td></tr><?php endforeach; ?>
+  <section class="panel inventory-table-panel"><div class="panel-head"><div><h3>Closing history</h3><p>Daily reconciliation records. Over/short is counted minus expected.</p></div></div><div class="table-scroll"><table class="data-table"><thead><tr><th>DATE</th><th>OPENING</th><th>CASH SALES</th><th>DUE COLL.</th><th>OTHER IN (incl. loans)</th><th>EXPENSES</th><th>SUPPLIERS</th><th>REFUNDS</th><th>OTHER OUT (incl. loans)</th><th>EXPECTED</th><th>COUNTED</th><th>OVER / SHORT</th><th>CLOSED BY</th></tr></thead><tbody>
+  <?php foreach ($history as $r): $v = (float)$r['variance']; ?><tr><td><a class="row-actions-link" href="?page=cashbook&date=<?= h($r['closing_date']) ?>"><?= h($r['closing_date']) ?></a></td><td><?= money((float)$r['opening_cash']) ?></td><td><?= money((float)$r['cash_sales']) ?></td><td><?= money((float)$r['due_collections']) ?></td><td><?= money((float)$r['other_cash_in'] + (float)$r['supplier_refunds'] + (float)$r['loan_in']) ?></td><td><?= money((float)$r['expenses']) ?></td><td><?= money((float)$r['supplier_payments']) ?></td><td><?= money((float)$r['sales_refunds']) ?></td><td><?= money((float)$r['other_cash_out'] + (float)$r['loan_out']) ?></td><td><?= money((float)$r['expected_cash']) ?></td><td><?= money((float)$r['counted_cash']) ?></td><td><b class="<?= $v < 0 ? 'due-text' : 'paid-text' ?>"><?= $v < 0 ? 'Short ' . money(-$v) : ($v > 0 ? 'Over ' . money($v) : 'Exact') ?></b></td><td><?= h($r['username'] ?? '—') ?></td></tr><?php endforeach; ?>
   <?php if (!$history): ?><tr><td colspan="13" class="no-results">No daily closings recorded.</td></tr><?php endif; ?></tbody></table></div></section>
   <script>
   (() => { const o = document.getElementById('openingCash'), c = document.getElementById('countedCash'), e = document.getElementById('expectedCash'), out = document.getElementById('variancePreview');
@@ -1893,6 +1562,7 @@ $typeOf = fn(string $f): string => match (true) {
     </section>
   </div>
   <section class="panel inventory-table-panel"><h3>Upgrade history</h3><div class="table-scroll"><table class="data-table"><thead><tr><th>DATE</th><th>SCHEMA</th><th>APP VERSION</th><th>DETAILS</th></tr></thead><tbody><?php foreach ($migrations as $m): ?><tr><td><?= h(fmt_dt($m['applied_at'])) ?></td><td><?= (int)$m['version'] ?></td><td><?= h($m['app_version']) ?></td><td><?= h($m['description']) ?></td></tr><?php endforeach; ?></tbody></table></div></section>
+<?php elseif (in_array($page, ['loans', 'reminders', 'automation'], true)): include APP_ROOT . '/pages/' . $page . '.php'; ?>
 <?php else: ?>
   <div class="page-heading"><div><div class="eyebrow"><?= h(strtoupper(date('l, d M Y'))) ?></div><h1><?= h($t('welcome')) ?>, <?= h($settings['owner_name'] ?: 'Admin') ?> <span class="wave">✳</span></h1><p><?= h($t('overview')) ?> — <?= h($shopName) ?>.</p></div><?php if (can_page('settings')): ?><a class="btn primary" href="?page=settings">⚙ <?= h($t('settings')) ?></a><?php endif; ?></div>
   <div class="welcome-banner"><div><div class="banner-kicker">YOUR BUSINESS, IN ONE PLACE</div><h2><?= h($shopName) ?></h2><p><?= h($settings['tagline'] ?: 'সাধ্যের মাঝেই সেরা বাজার') ?></p><span class="banner-chip">✦ &nbsp;Your local business workspace is ready</span></div><div class="banner-art"><div class="art-circle c1"></div><div class="art-circle c2"></div><div class="art-leaf">✳</div></div></div>
@@ -1911,19 +1581,30 @@ $typeOf = fn(string $f): string => match (true) {
       <?php if (!$activities): ?><div class="empty-state"><div>⌁</div><b><?= h($t('no_activity')) ?></b></div><?php else: ?><div class="activity-list"><?php foreach ($activities as $a): ?><div class="activity-item"><span class="activity-dot"></span><div><b><?= h($a['event']) ?></b><small><?= h(date('d M Y · h:i A', utc_ts($a['created_at']))) ?><?= ($a['username'] ?? '') !== '' ? ' · ' . h($a['username']) : '' ?></small></div></div><?php endforeach; ?></div><?php endif; ?>
     </section>
   </div>
-  <div class="phase-note"><span>✦</span><div><b>Phase 8: staff permissions, accurate cash closing and scannable labels</b><p>Every action is now checked against your role and recorded under your name. Start each day from Daily cash closing and finish it there.</p></div><?php if (can_page('health')): ?><a href="?page=health">System health →</a><?php elseif (can_page('cashbook')): ?><a href="?page=cashbook">Cash closing →</a><?php endif; ?></div>
+  <?php if (can_page('reminders')): $att = attention_list($pdo, (int)auto_setting('alert_days'), (int)auto_setting('expiry_days'));
+    $attItems = [['Low stock', count($att['low_stock']), 'peach'], ['Expired', count($att['expired']), 'peach'], ['Expiring soon', count($att['expiring']), 'lavender'], ['Important dates', count($att['dates']), 'sky']];
+    if (is_admin()) $attItems[] = ['Loan instalments', count($att['loans']), 'mint']; ?>
+  <section class="panel attention-panel"><div class="panel-head"><div><h3>Needs attention</h3><p>Next <?= (int)auto_setting('alert_days') ?> days. Open Reminders for details and WhatsApp messages.</p></div><a class="btn secondary" href="?page=reminders">Open reminders →</a></div>
+    <div class="attention-grid"><?php foreach ($attItems as [$lbl, $n, $tone]): ?><a href="?page=reminders" class="attention-item <?= $n ? 'has' : '' ?>"><span class="metric-icon <?= $tone ?>"><?= $n ?></span><b><?= h($lbl) ?></b></a><?php endforeach; ?></div>
+  </section>
+  <?php endif; ?>
+  <div class="phase-note"><span>✦</span><div><b>Version 9: loans, reminders, Telegram alerts and a daily Google Sheets copy</b><p>Record loans and important dates, get a morning summary on Telegram, and send WhatsApp reminders with one tap.</p></div><?php if (can_page('health')): ?><a href="?page=health">System health →</a><?php elseif (can_page('cashbook')): ?><a href="?page=cashbook">Cash closing →</a><?php endif; ?></div>
 <?php endif; ?>
 <footer>© <?= date('Y') ?> <?= h($shopName) ?> <span>Made for your business · Local & private</span></footer>
 </div>
 </main>
 </div>
 <?php endif; ?>
+<dialog id="reasonDialog" class="reason-dialog"><form method="dialog"><h3>Delete record</h3><p id="reasonText"></p><input id="reasonInput" maxlength="200" required placeholder="Reason (required)" aria-label="Reason"><div class="form-end"><button value="ok" class="btn primary danger">Delete</button><button value="cancel" class="btn secondary" formnovalidate>Cancel</button></div></form></dialog>
 <script>
-document.addEventListener('submit', function (e) {   // delete buttons: ask for the reason first
+document.addEventListener('submit', function (e) {   // delete buttons: ask for the reason first (an HTML dialog; the desktop app has no built-in prompt box)
   const f = e.target; if (!f.matches || !f.matches('form.js-reason')) return;
-  const r = prompt(f.dataset.prompt || 'Type the reason:');
-  if (!r || !r.trim()) { e.preventDefault(); return; }
-  f.querySelector('input[name=reason]').value = r.trim();
+  e.preventDefault();
+  const d = document.getElementById('reasonDialog'), inp = document.getElementById('reasonInput');
+  document.getElementById('reasonText').textContent = f.dataset.prompt || 'Type the reason:';
+  inp.value = ''; d.returnValue = '';
+  d.onclose = () => { if (d.returnValue === 'ok' && inp.value.trim()) { f.querySelector('input[name=reason]').value = inp.value.trim(); f.submit(); } };
+  d.showModal(); inp.focus();
 });
 document.addEventListener('DOMContentLoaded',function(){
  const p=document.getElementById('pri'),ph=document.getElementById('prid');if(p&&ph)p.addEventListener('change',()=>ph.value=p.selectedOptions[0]?.dataset.purchase||'');

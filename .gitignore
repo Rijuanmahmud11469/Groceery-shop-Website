@@ -23,3 +23,9 @@ __pycache__/
 
 # Synthetic Phase 7 sample database used by the automated tests (no real shop data)
 !tests/baseline_phase7.sqlite
+
+# Desktop build output (made by GitHub Actions)
+desktop/node_modules/
+desktop/dist/
+desktop/runtime/
+desktop/php-app/
