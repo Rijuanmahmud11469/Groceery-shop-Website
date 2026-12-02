@@ -430,7 +430,7 @@ if ($action === 'send_due_whatsapp') {
     $due = sum_of($pdo, 'SELECT COALESCE(SUM(due),0) FROM sales WHERE customer_name=? AND customer_phone=?', [$name, $rawPhone]);
     if ($phone === '' || $due <= 0) flash_go('customers', 'No valid Bangladesh mobile number or outstanding balance found for this customer.', true);
     $shop = setting()['shop_name'] ?: APP_NAME;
-    $message = 'Assalamu Alaikum ' . $name . ', your outstanding balance at ' . $shop . ' is Tk ' . number_format($due, 2) . '. Please contact us to settle it. Thank you.';
+    $message = fill_template(template('tpl_customer'), ['name' => $name, 'amount' => number_format($due, 2), 'shop' => $shop]);   // wording: Alerts & Google Sheets page
     log_event('WhatsApp due reminder opened for ' . $name . ' (+' . $phone . ', ' . money($due) . ')');
     header('Location: https://wa.me/' . $phone . '?text=' . rawurlencode($message)); exit;
 }

@@ -28,15 +28,6 @@ function createWindow() {
     icon: path.join(__dirname, 'build', 'icon.png'),
     webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true, spellcheck: false },
   });
-  const origin = new URL(server.url).origin;
-  // WhatsApp, Telegram, Google links open in the normal browser / apps; only the shop pages stay in this window.
-  win.webContents.setWindowOpenHandler(({ url }) => {
-    if (url.startsWith(origin)) return { action: 'allow', overrideBrowserWindowOptions: { width: 900, height: 1000, autoHideMenuBar: true } };
-    openExternalSafely(url); return { action: 'deny' };
-  });
-  const guard = (e, url) => { if (!url.startsWith(origin)) { e.preventDefault(); openExternalSafely(url); } };
-  win.webContents.on('will-navigate', guard);
-  win.webContents.on('will-redirect', guard);
   win.once('ready-to-show', () => win.show());
   win.on('page-title-updated', (e) => { e.preventDefault(); win.setTitle(APP_TITLE); });
   // On Windows closing the window keeps the app running in the tray so alerts and the daily copy still happen.
@@ -65,7 +56,7 @@ function buildMenu() {
   const template = [
     ...(isMac ? [{ role: 'appMenu' }] : []),
     { label: 'File', submenu: [
-      { label: 'Open data folder', click: () => shell.openPath(paths.storageDir) },
+      { label: 'Open data folder', click: () => shell.openPath(paths.dataDir) },
       { label: 'Open backups folder', click: () => { const b = path.join(paths.storageDir, 'backups'); fs.mkdirSync(b, { recursive: true }); shell.openPath(b); } },
       { type: 'separator' },
       { label: 'Send Telegram alert now', click: () => runNow('--digest', 'Telegram alert') },
@@ -126,6 +117,27 @@ app.whenReady().then(async () => {
     catch (e) { dialog.showErrorBox(APP_TITLE, 'The shop server stopped: ' + e.message); }
   });
   watch(server, 0);
+});
+
+// Every window (the main one and any it opens, such as a printed invoice): shop pages stay in the app;
+// WhatsApp, Telegram and Google links open in the normal browser or app.
+app.on('web-contents-created', (_e, contents) => {
+  const inApp = (url) => server && url.startsWith(new URL(server.url).origin);
+  let loaded = false;
+  contents.on('did-finish-load', () => { loaded = true; });
+  contents.setWindowOpenHandler(({ url }) => {
+    if (inApp(url)) return { action: 'allow', overrideBrowserWindowOptions: { width: 900, height: 1000, autoHideMenuBar: true, webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true } } };
+    openExternalSafely(url); return { action: 'deny' };
+  });
+  const guard = (e, url) => {
+    if (inApp(url)) return;
+    e.preventDefault(); openExternalSafely(url);
+    // A window opened only to reach WhatsApp (the shop page redirects there) would stay blank: close it.
+    const w = BrowserWindow.fromWebContents(contents);
+    if (w && w !== win && !loaded) w.close();
+  };
+  contents.on('will-navigate', guard);
+  contents.on('will-redirect', guard);
 });
 
 app.on('activate', () => { if (!win && server) createWindow(); else if (win) win.show(); });

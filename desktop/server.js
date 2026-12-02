@@ -79,7 +79,7 @@ function phpEnv(p) {
 async function startServer(p, log = () => {}) {
   const ini = writePhpIni(p);
   const port = await pickPort();
-  const args = ['-c', ini, '-S', '127.0.0.1:' + port, path.join(p.appRoot, 'router.php')];
+  const args = ['-c', ini, '-q', '-S', '127.0.0.1:' + port, path.join(p.appRoot, 'router.php')];
   const proc = spawn(p.php, args, { cwd: p.appRoot, env: phpEnv(p), windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
   const logFile = fs.createWriteStream(path.join(p.dataDir, 'server.log'), { flags: 'a' });
   const out = (d) => { logFile.write(d); log(String(d)); };
