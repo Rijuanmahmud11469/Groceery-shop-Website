@@ -12,7 +12,11 @@ const srv = require('./server');
 const APP_TITLE = "Rayan's Grocery";
 let win = null, server = null, stopScheduler = null, paths = null, tray = null, quitting = false;
 
-const gotLock = app.requestSingleInstanceLock();
+// Build-machine check: RG_SMOKE_TEST=1 opens the packaged app with a throwaway data folder, confirms the
+// sign-in page loads from the bundled PHP, and exits 0 (or 1 on failure).
+const SMOKE = process.env.RG_SMOKE_TEST === '1';
+if (SMOKE) app.setPath('userData', fs.mkdtempSync(path.join(require('os').tmpdir(), 'rg-smoke-')));
+const gotLock = SMOKE || app.requestSingleInstanceLock();
 if (!gotLock) app.quit();
 app.on('second-instance', () => { if (win) { if (win.isMinimized()) win.restore(); win.show(); win.focus(); } });
 
@@ -36,6 +40,15 @@ function createWindow() {
   });
   win.on('closed', () => { win = null; });
   win.loadURL(server.url);
+  if (SMOKE) {
+    setTimeout(() => { console.log('SMOKE FAIL: timeout'); app.exit(2); }, 60000);
+    win.webContents.once('did-finish-load', async () => {
+      const text = await win.webContents.executeJavaScript('document.body.innerText');
+      const ok = text.includes('Sign in');
+      console.log(ok ? 'SMOKE OK: sign-in page loaded from ' + server.url : 'SMOKE FAIL: ' + text.slice(0, 300));
+      quitting = true; server.stop(); app.exit(ok ? 0 : 1);
+    });
+  }
 }
 
 function notify(title, body) {
@@ -96,6 +109,7 @@ app.whenReady().then(async () => {
   try {
     server = await srv.startServer(paths, (line) => process.env.RG_DEBUG && process.stdout.write(line));
   } catch (e) {
+    if (SMOKE) { console.log('SMOKE FAIL: ' + e.message); app.exit(1); return; }
     dialog.showErrorBox(APP_TITLE + ' could not start', e.message + '\n\nData folder: ' + paths.dataDir);
     app.exit(1); return;
   }
