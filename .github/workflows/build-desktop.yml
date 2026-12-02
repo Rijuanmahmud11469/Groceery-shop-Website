@@ -11,7 +11,7 @@ permissions:
 jobs:
   mac:
     name: macOS (Apple Silicon) DMG
-    runs-on: macos-14
+    runs-on: macos-latest   # Apple Silicon (arm64)
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -71,6 +71,7 @@ jobs:
   release:
     name: Publish downloads
     needs: [mac, windows]
+    if: always() && (needs.mac.result == 'success' || needs.windows.result == 'success')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v4
