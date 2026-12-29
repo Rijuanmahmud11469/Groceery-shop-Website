@@ -1,0 +1,24 @@
+RAYAN'S GROCERY — SHOP WEBSITE FOR THIS MAC
+============================================
+
+Works on: a Mac with an Apple chip (M1, M2, M3, M4), macOS 13 or newer.
+Nothing else to install: PHP is inside this folder.
+
+INSTALL (about 1 minute)
+1. Right-click  "Install Rayans Grocery.command"  →  Open  →  Open.
+   (If macOS still refuses: System Settings → Privacy & Security → scroll down → Open Anyway.)
+2. A Terminal window shows the progress, then the shop opens in your browser.
+3. Sign in with  admin / ChangeMe123!  and choose a new password (10+ characters).
+
+AFTER THAT
+- Open the shop any time from "Rayans Grocery" on your Desktop, or http://127.0.0.1:8080
+- It starts by itself when you log in. You never need to run the installer again,
+  except to install a newer version (same steps; your data is kept).
+- Only this Mac can open it. Phones, other computers and the internet cannot.
+- Your data: the "storage" folder inside "RayansGrocery" in your home folder.
+- Bring data from another computer: on that computer, Backup & recovery → Download backup;
+  here, Backup & recovery → Restore from backup.
+
+STOP / REMOVE
+- Run "Uninstall Rayans Grocery.command" (it is also copied to ~/RayansGrocery).
+  Your shop data is kept.

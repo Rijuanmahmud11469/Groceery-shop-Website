@@ -82,10 +82,27 @@ jobs:
           path: desktop/dist/*.exe
           if-no-files-found: error
 
+  mac-website:
+    name: Mac website package (ZIP)
+    runs-on: macos-latest   # Apple Silicon (arm64)
+    steps:
+      - uses: actions/checkout@v4
+      - name: Get PHP for macOS
+        run: bash desktop/scripts/get-php-macos.sh
+      - name: Build the ZIP
+        run: bash mac-website/build.sh
+      - name: Install, use, update and uninstall it on this Mac
+        run: bash mac-website/test-install.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: RayansGrocery-mac-website
+          path: mac-website/dist/*.zip
+          if-no-files-found: error
+
   release:
     name: Publish downloads
-    needs: [mac, windows]
-    if: always() && (needs.mac.result == 'success' || needs.windows.result == 'success')
+    needs: [mac, windows, mac-website]
+    if: always() && (needs.mac.result == 'success' || needs.windows.result == 'success' || needs.mac-website.result == 'success')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v4
@@ -100,7 +117,8 @@ jobs:
           prerelease: false
           make_latest: true
           body: |
-            Mac: download the .dmg, open it, drag the app to Applications. First open: System Settings → Privacy & Security → Open Anyway.
+            Mac website (opens in your browser, this Mac only): download RayansGrocery-Mac-Website-….zip, unzip, right-click "Install Rayans Grocery.command" → Open.
+            Mac app: download the .dmg, open it, drag the app to Applications. First open: System Settings → Privacy & Security → Open Anyway.
             Windows: download the .exe and run it. If SmartScreen appears: More info → Run anyway.
             Your shop data is kept in the app's own data folder and is never part of these downloads.
           files: out/*
