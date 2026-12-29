@@ -84,20 +84,33 @@ jobs:
 
   mac-website:
     name: Mac website package (ZIP)
-    runs-on: macos-latest   # Apple Silicon (arm64)
+    runs-on: ubuntu-latest   # only downloads the Mac PHP and zips; the Mac test job below runs it
     steps:
       - uses: actions/checkout@v4
-      - name: Get PHP for macOS
+      - name: Get PHP for macOS (Apple Silicon)
         run: bash desktop/scripts/get-php-macos.sh
       - name: Build the ZIP
         run: bash mac-website/build.sh
-      - name: Install, use, update and uninstall it on this Mac
-        run: bash mac-website/test-install.sh
       - uses: actions/upload-artifact@v4
         with:
           name: RayansGrocery-mac-website
           path: mac-website/dist/*.zip
           if-no-files-found: error
+
+  mac-website-test:
+    name: Mac website package — install test on a Mac
+    needs: mac-website
+    runs-on: macos-latest   # Apple Silicon (arm64)
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: RayansGrocery-mac-website
+          path: mac-website/dist
+      - name: Unzip the way a Mac user would
+        run: cd mac-website/dist && ditto -x -k RayansGrocery-Mac-Website-*.zip .
+      - name: Install, use, update and uninstall it on this Mac
+        run: bash mac-website/test-install.sh
 
   release:
     name: Publish downloads

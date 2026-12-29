@@ -12,6 +12,8 @@ mkdir -p "$OUT"
 
 check() {
   local bin="$1" missing=0
+  # On a Linux build machine the Mac binary cannot run: trust the bulk build's extension list (tested on a Mac later)
+  [ "$(uname -s)" = Darwin ] || return 0
   local mods; mods="$("$bin" -n -m 2>/dev/null | tr 'A-Z' 'a-z')"
   for e in $NEED; do echo "$mods" | grep -qx "$e" || { echo "   missing extension: $e"; missing=1; }; done
   return $missing
@@ -48,8 +50,8 @@ build_with_spc() {
   check "$OUT/php"
 }
 
-try_prebuilt || build_with_spc
+if [ "$(uname -s)" = Darwin ]; then try_prebuilt || build_with_spc; else try_prebuilt || { echo "No prebuilt PHP found"; exit 1; }; fi
 chmod +x "$OUT/php"
-"$OUT/php" -v
+[ "$(uname -s)" != Darwin ] || "$OUT/php" -v
 curl -fsSL --retry 3 https://curl.se/ca/cacert.pem -o "$RUNTIME/cacert.pem"
 echo "✓ PHP and certificates ready in $RUNTIME"

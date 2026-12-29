@@ -9,10 +9,11 @@ for item in index.php router.php automation.php includes pages assets docs; do c
 cp -R "$ROOT/desktop/runtime/php" "$OUT/app/runtime/php"
 cp "$ROOT/desktop/runtime/cacert.pem" "$OUT/app/runtime/"
 chmod +x "$OUT/app/runtime/php/php"
-codesign --force --sign - "$OUT/app/runtime/php/php"
+if command -v codesign >/dev/null; then codesign --force --sign - "$OUT/app/runtime/php/php"; fi
 cp "$ROOT/mac-website/install.command" "$OUT/Install Rayans Grocery.command"
 cp "$ROOT/mac-website/uninstall.command" "$OUT/Uninstall Rayans Grocery.command"
 cp "$ROOT/mac-website/READ-ME-FIRST.txt" "$OUT/"
 chmod +x "$OUT/"*.command
-(cd "$ROOT/mac-website/dist" && ditto -c -k --keepParent RayansGrocery-Website "RayansGrocery-Mac-Website-$VERSION.zip")
+if command -v ditto >/dev/null; then (cd "$ROOT/mac-website/dist" && ditto -c -k --keepParent RayansGrocery-Website "RayansGrocery-Mac-Website-$VERSION.zip")
+else (cd "$ROOT/mac-website/dist" && zip -q -r -X -y "RayansGrocery-Mac-Website-$VERSION.zip" RayansGrocery-Website); fi   # zip keeps the run permissions
 echo "✓ $(ls "$ROOT/mac-website/dist/"*.zip)"
