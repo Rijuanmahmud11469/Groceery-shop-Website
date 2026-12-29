@@ -53,6 +53,7 @@ function log_backup(PDO $pdo, string $file, string $type): void {
 function daily_snapshot(PDO $pdo): void {
     $daily = BACKUP_DIR . '/auto-' . date('Y-m-d') . '.sqlite';
     if (is_file($daily)) return;
+    if (!is_dir(BACKUP_DIR)) @mkdir(BACKUP_DIR, 0775, true);   // fresh install: the scheduler may run before any page is opened
     try {
         if (sqlite_snapshot($pdo, $daily)) log_backup($pdo, $daily, 'automatic');
         else $_SESSION['backup_warning'] = 'Today\'s automatic backup could not be created. Check that the storage/backups folder is writable.';

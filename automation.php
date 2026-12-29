@@ -10,6 +10,7 @@ declare(strict_types=1);
 if (PHP_SAPI !== 'cli') { http_response_code(404); exit; }
 define('RG_APP', true);
 require __DIR__ . '/includes/bootstrap.php';
+if (!is_dir(STORAGE_DIR)) @mkdir(STORAGE_DIR, 0700, true);   // fresh install: nothing has created the data folder yet
 $force = ['digest' => in_array('--digest', $argv, true), 'sheets' => in_array('--sheets', $argv, true)];
 $force = array_filter($force);
 try {
