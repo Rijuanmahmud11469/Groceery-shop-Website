@@ -33,7 +33,7 @@ def parse(name):
         out[k] = ['admin', 'cashier', 'inventory'] if v == 'ALL_ROLES' else re.findall(r"'(\w+)'", v)
     return out
 pages, actions = parse('PAGE_PERMISSIONS'), parse('ACTION_PERMISSIONS')
-R.check(len(pages) == 23 and len(actions) == 63, 'parsed matrix', f'{len(pages)} pages {len(actions)} actions')
+R.check(len(pages) == 25 and len(actions) == 67, 'parsed matrix', f'{len(pages)} pages {len(actions)} actions')
 for role, cl in roles.items():
     for pg, allowed in pages.items():
         r = cl.get('?page=' + pg)

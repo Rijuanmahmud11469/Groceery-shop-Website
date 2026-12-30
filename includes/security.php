@@ -47,6 +47,8 @@ const PAGE_PERMISSIONS = [
     'reminders' => ['admin', 'cashier'],
     'loans'     => ['admin'],
     'automation'=> ['admin'],
+    'import'    => ['admin'],
+    'stockcount'=> ['admin', 'inventory'],
 ];
 
 /** Actions (form submissions and downloads). Anything not listed is refused. */
@@ -119,6 +121,11 @@ const ACTION_PERMISSIONS = [
     'telegram_test'           => ['admin'],
     'run_automation_now'      => ['admin'],
     'new_sheets_secret'       => ['admin'],
+    // products import (prices are admin-only)
+    'import_check'            => ['admin'],
+    'import_commit'           => ['admin'],
+    'import_cancel'           => ['admin'],
+    'save_stock_count'        => ['admin', 'inventory'],
 ];
 
 /** Read-only actions that may be triggered by a link (GET). Everything else must be a POST with a CSRF token. */

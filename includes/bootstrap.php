@@ -7,7 +7,7 @@ declare(strict_types=1);
 if (!defined('RG_APP')) define('RG_APP', true);
 
 const APP_NAME = "Rayan's Grocery";
-const APP_VERSION = '9.0.0';
+const APP_VERSION = '9.1.0';
 const SCHEMA_VERSION = 11;            // PRAGMA user_version after all migrations have run
 const APP_TIMEZONE = 'Asia/Dhaka';   // every business date (sales day, cash closing) uses this time zone
 // The desktop app (Electron) keeps shop data in the computer's app-data folder and passes it in RG_STORAGE_DIR.
@@ -26,6 +26,7 @@ require __DIR__ . '/corrections.php';
 require __DIR__ . '/planner.php';
 require __DIR__ . '/automation.php';
 require __DIR__ . '/planner_actions.php';
+require __DIR__ . '/product_import.php';
 
 function db(): PDO {
     if (($GLOBALS['RG_PDO'] ?? null) instanceof PDO) return $GLOBALS['RG_PDO'];

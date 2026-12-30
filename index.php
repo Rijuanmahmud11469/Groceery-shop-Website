@@ -730,6 +730,8 @@ if ($action === 'export_report') {
 // ---------- Edit / delete corrections (administrator, see includes/corrections.php) ----------
 if ($action !== '') handle_corrections($pdo, $action);
 if ($action !== '') handle_planner_actions($pdo, $action);
+if ($action !== '') handle_import_actions($pdo, $action);
+if ($action !== '') handle_stock_count($pdo, $action);
 
 // ---------- Data corrections (administrator) ----------
 if ($action === 'fix_sale_balance') {
@@ -1403,7 +1405,7 @@ $typeOf = fn(string $f): string => match (true) {
     if(!$canEditProducts) $editing=null;
     $units=['kg'=>'Kilogram (kg)','g'=>'Gram (g)','litre'=>'Litre (L)','ml'=>'Millilitre (ml)','piece'=>'Piece','packet'=>'Packet','carton'=>'Carton','dozen'=>'Dozen','bottle'=>'Bottle','box'=>'Box'];
   ?>
-  <div class="page-heading"><div><div class="eyebrow">INVENTORY MANAGEMENT · PHASE 8</div><h1>Products & Inventory</h1><p><?= $canEditProducts ? 'Add grocery items, manage fractional quantities and organize your stock.' : 'Product prices and stock (view only for your role).' ?></p></div><?php if($canEditProducts): ?><a class="btn primary" href="#product-form">＋ Add product</a><?php endif; ?></div>
+  <div class="page-heading"><div><div class="eyebrow">INVENTORY MANAGEMENT · PHASE 8</div><h1>Products & Inventory</h1><p><?= $canEditProducts ? 'Add grocery items, manage fractional quantities and organize your stock.' : 'Product prices and stock (view only for your role).' ?></p></div><div class="form-end"><?php if(can_page('import')): ?><a class="btn secondary" href="?page=import">⇣ Import products</a><?php endif; ?><?php if(can_page('stockcount')): ?><a class="btn secondary" href="?page=stockcount">☷ Count stock</a><?php endif; ?><?php if($canEditProducts): ?><a class="btn primary" href="#product-form">＋ Add product</a><?php endif; ?></div></div>
   <div class="inventory-stats">
     <div class="metric-card"><div class="metric-top"><span>Active products</span><span class="metric-icon mint">▣</span></div><strong><?= $totalProducts ?></strong><small>Products in your catalog</small></div>
     <div class="metric-card"><div class="metric-top"><span>Categories</span><span class="metric-icon sky">▤</span></div><strong><?= count($categories) ?></strong><small>Default and custom categories</small></div>
@@ -1562,7 +1564,7 @@ $typeOf = fn(string $f): string => match (true) {
     </section>
   </div>
   <section class="panel inventory-table-panel"><h3>Upgrade history</h3><div class="table-scroll"><table class="data-table"><thead><tr><th>DATE</th><th>SCHEMA</th><th>APP VERSION</th><th>DETAILS</th></tr></thead><tbody><?php foreach ($migrations as $m): ?><tr><td><?= h(fmt_dt($m['applied_at'])) ?></td><td><?= (int)$m['version'] ?></td><td><?= h($m['app_version']) ?></td><td><?= h($m['description']) ?></td></tr><?php endforeach; ?></tbody></table></div></section>
-<?php elseif (in_array($page, ['loans', 'reminders', 'automation'], true)): include APP_ROOT . '/pages/' . $page . '.php'; ?>
+<?php elseif (in_array($page, ['loans', 'reminders', 'automation', 'import', 'stockcount'], true)): include APP_ROOT . '/pages/' . $page . '.php'; ?>
 <?php else: ?>
   <div class="page-heading"><div><div class="eyebrow"><?= h(strtoupper(date('l, d M Y'))) ?></div><h1><?= h($t('welcome')) ?>, <?= h($settings['owner_name'] ?: 'Admin') ?> <span class="wave">✳</span></h1><p><?= h($t('overview')) ?> — <?= h($shopName) ?>.</p></div><?php if (can_page('settings')): ?><a class="btn primary" href="?page=settings">⚙ <?= h($t('settings')) ?></a><?php endif; ?></div>
   <div class="welcome-banner"><div><div class="banner-kicker">YOUR BUSINESS, IN ONE PLACE</div><h2><?= h($shopName) ?></h2><p><?= h($settings['tagline'] ?: 'সাধ্যের মাঝেই সেরা বাজার') ?></p><span class="banner-chip">✦ &nbsp;Your local business workspace is ready</span></div><div class="banner-art"><div class="art-circle c1"></div><div class="art-circle c2"></div><div class="art-leaf">✳</div></div></div>
