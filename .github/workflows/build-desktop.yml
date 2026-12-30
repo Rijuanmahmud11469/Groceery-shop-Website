@@ -2,6 +2,12 @@ name: Build desktop apps (Mac DMG + Windows EXE)
 
 on:
   workflow_dispatch:
+    inputs:
+      target:
+        description: What to build
+        type: choice
+        default: all
+        options: [all, mac-website]
   push:
     tags: ['v*']
 
@@ -11,6 +17,7 @@ permissions:
 jobs:
   mac:
     name: macOS (Apple Silicon) DMG
+    if: inputs.target != 'mac-website'
     runs-on: macos-latest   # Apple Silicon (arm64)
     steps:
       - uses: actions/checkout@v4
@@ -45,6 +52,7 @@ jobs:
 
   windows:
     name: Windows installer (EXE)
+    if: inputs.target != 'mac-website'
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4

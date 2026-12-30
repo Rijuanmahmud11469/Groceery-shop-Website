@@ -12,15 +12,19 @@ mkdir -p "$OUT"
 
 check() {
   local bin="$1" missing=0
-  # On a Linux build machine the Mac binary cannot run: trust the bulk build's extension list (tested on a Mac later)
-  [ "$(uname -s)" = Darwin ] || return 0
+  # On a Linux build machine the Mac binary cannot run: look for the extensions' names inside the binary instead
+  if [ "$(uname -s)" != Darwin ]; then
+    # pdo_sqlite is the one the "bulk" builds lacked; its module name is a plain string in the binary
+    LC_ALL=C grep -aq "pdo_sqlite" "$bin" || { echo "   missing extension: pdo_sqlite"; return 1; }
+    return 0
+  fi
   local mods; mods="$("$bin" -n -m 2>/dev/null | tr 'A-Z' 'a-z')"
   for e in $NEED; do echo "$mods" | grep -qx "$e" || { echo "   missing extension: $e"; missing=1; }; done
   return $missing
 }
 
 try_prebuilt() {
-  for dir in bulk common; do
+  for dir in common bulk; do
     local list f
     list="$(curl -fsSL --retry 3 "https://dl.static-php.dev/static-php-cli/$dir/" || true)"
     for minor in 8.3 8.4; do
